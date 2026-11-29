@@ -2542,7 +2542,6 @@
                 ],
                 "properties": {
                   "config": {
-                    "description": "JSON of the version\u0027s configuration: runtime, handler, memoryMiB, timeoutSeconds, env, secrets, schedule. Sent as its own part.",
                     "$ref": "#/components/schemas/UploadFunctionVersionConfig"
                   },
                   "code": {
@@ -4920,7 +4919,7 @@
             "nullable": true,
             "additionalProperties": {
               "nullable": true,
-              "oneOf": [
+              "allOf": [
                 {
                   "$ref": "#/components/schemas/UploadFunctionVersionSecretConfig"
                 }

@@ -5,7 +5,7 @@ using Titan.Application.Queries.Catalog.FunctionCluster.Contracts;
 namespace Titan.Application.Queries.Catalog.FunctionCluster;
 
 // What a customer picks the function's cluster from (titan-ops features/ovc-function/design.md#function-surfaces). Kept apart
-// from ListClustersQueryHandler: that list is the Incus clusters, and a VM form that finds one of them picks it by itself.
+// from ListClustersQueryHandler: that list is the Incus clusters, and a function cluster is not one of them.
 public class ListFunctionClustersQueryHandler(FunctionClusterOptions functionClusters)
 {
     public Task<List<ClusterInfo>> HandleAsync(ListFunctionClustersQuery query, CancellationToken ct = default)

@@ -658,7 +658,8 @@ app.Run();
 
 return 0;
 
-// Uses IRequiresIdempotencyKey, the same marker the middleware enforces (titan-ops architecture/http-contract.md#idempotency-key).
+// The upload binds no request, so NSwag has no body to describe; the form is declared here from the endpoint's own config type
+// (titan-ops features/ovc-function/design.md#function-surfaces).
 static bool DeclareTheUploadsMultipartBody(NSwag.Generation.Processors.Contexts.OperationProcessorContext context)
 {
     var aspNetContext = context as NSwag.Generation.AspNetCore.AspNetCoreOperationProcessorContext;
@@ -677,7 +678,6 @@ static bool DeclareTheUploadsMultipartBody(NSwag.Generation.Processors.Contexts.
     {
         Reference = config.ActualSchema,
         IsRequired = true,
-        Description = "JSON of the version's configuration: runtime, handler, memoryMiB, timeoutSeconds, env, secrets, schedule. Sent as its own part.",
     };
     form.Properties["code"] = new NJsonSchema.JsonSchemaProperty
     {
@@ -688,15 +688,11 @@ static bool DeclareTheUploadsMultipartBody(NSwag.Generation.Processors.Contexts.
     };
     var body = new NSwag.OpenApiRequestBody { IsRequired = true };
     body.Content["multipart/form-data"] = new NSwag.OpenApiMediaType { Schema = form };
-    // FastEndpoints' own processor may already have put a body parameter for the route; two bodies make NSwag refuse to render.
-    foreach (NSwag.OpenApiParameter bodyParameter in context.OperationDescription.Operation.Parameters.Where(p => p.Kind == NSwag.OpenApiParameterKind.Body).ToList())
-    {
-        context.OperationDescription.Operation.Parameters.Remove(bodyParameter);
-    }
     context.OperationDescription.Operation.RequestBody = body;
     return true;
 }
 
+// Uses IRequiresIdempotencyKey, the same marker the middleware enforces (titan-ops architecture/http-contract.md#idempotency-key).
 static bool AddRequiredIdempotencyKeyHeader(NSwag.Generation.Processors.Contexts.OperationProcessorContext context)
 {
     var aspNetContext = context as NSwag.Generation.AspNetCore.AspNetCoreOperationProcessorContext;
@@ -740,15 +736,25 @@ class NullableReferenceAsAllOf : NSwag.Generation.Processors.IDocumentProcessor
         {
             foreach (NJsonSchema.JsonSchemaProperty property in schema.Properties.Values)
             {
-                bool isNullableReference = property.IsNullableRaw == true && property.OneOf.Count == 1;
-                if (!isNullableReference)
+                AsAllOf(property);
+                // A map's values are a schema of their own: Dictionary<string, T?> comes out the same way.
+                if (property.AdditionalPropertiesSchema != null)
                 {
-                    continue;
+                    AsAllOf(property.AdditionalPropertiesSchema);
                 }
-                NJsonSchema.JsonSchema reference = property.OneOf.Single();
-                property.OneOf.Clear();
-                property.AllOf.Add(reference);
             }
         }
+    }
+
+    private static void AsAllOf(NJsonSchema.JsonSchema schema)
+    {
+        bool isNullableReference = schema.IsNullableRaw == true && schema.OneOf.Count == 1;
+        if (!isNullableReference)
+        {
+            return;
+        }
+        NJsonSchema.JsonSchema reference = schema.OneOf.Single();
+        schema.OneOf.Clear();
+        schema.AllOf.Add(reference);
     }
 }

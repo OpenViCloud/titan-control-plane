@@ -3,8 +3,8 @@ using Titan.Domain.Repositories;
 
 namespace Titan.Application.Queries.Catalog.FunctionRuntime;
 
-// The runtimes the upload gate takes today (FunctionRuntime.TakesNewVersionsOn, the same call the upload makes), so the
-// form never offers a name the upload would refuse with FUNCTION_RUNTIME_NOT_USABLE. By name, as the repository orders them.
+// The runtimes the upload takes today by the day rule (FunctionRuntime.TakesNewVersionsOn, the same call the upload makes),
+// so a runtime past its last supported day is not offered. By name, as the repository orders them.
 public class ListFunctionRuntimesQueryHandler(IFunctionRuntimeRepository repo, TimeProvider clock)
 {
     public async Task<List<FunctionRuntimeQueryResult>> HandleAsync(ListFunctionRuntimesQuery query, CancellationToken ct = default)
