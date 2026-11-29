@@ -8,7 +8,8 @@ namespace Titan.Tests.Infrastructure;
 // Every function query is the SQL twin of a Domain bool (titan-ops architecture/domain-methods.md#plain-code): the tenant
 // list and the quota (OccupiesQuota, !IsDeleted), the reconciler's set (IsReconcilable) and the cleanup's
 // (VersionsToClean). Every shape goes through each query and is compared with the bool. One row per shape. The other
-// tests read what a query loads: the versions that FindByIdAsync and the reconciler's set carry for the Domain.
+// tests read what a query loads: FindByIdAsync's function with its versions and operation, and the reconciler's set
+// with the versions the Domain reads.
 //
 // Silent about: Postgres-only behaviour (InMemory runs the same LINQ, not the SQL EF makes of it) and the row lock;
 // FunctionRequestsDbTests holds those.
@@ -82,8 +83,9 @@ public class FunctionRepositoryStateTests
         Assert.Equal(8, await repo.CountActiveByTenantAsync(Tenant));
     }
 
-    // The reconciler compares the cluster with what a function at rest should hold there, read from its running version:
-    // a set read without the versions has no desired state, and the reconciler then checks only that the Service exists.
+    // The reconciler compares the cluster with what a function at rest should hold there: its running version, that
+    // version's schedule, and Suspended. A set read without the versions has no desired state, and the reconciler then
+    // checks only that the Service exists.
     [Fact]
     public async Task TheReconcilersSet_ComesWithItsVersions_SoAFunctionAtRestHasItsDesiredState()
     {
