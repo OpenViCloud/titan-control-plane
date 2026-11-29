@@ -21,7 +21,8 @@ namespace Titan.Tests.Infrastructure;
 
 // The admin's Active is where a tenant is activated by hand. The endpoint reads the status once and sends Active to
 // Billing's ActivateTenantCommandHandler, which opens the wallet in the same save
-// (titan-ops architecture/tenancy-and-admin.md#approval-is-activation), and everything else to Platform's handler. Pinned:
+// (titan-ops architecture/tenancy-and-admin.md#approval-is-activation), and everything else to UpdateTenantStatusCommandHandler,
+// beside it in Billing. Pinned:
 //   • the wallet and the Active tenant commit together, in one save;
 //   • no wallet for a tenant id that is not a tenant (nothing ties wallets to tenants in the database);
 //   • Suspended, or a status the handler refuses, opens no wallet;

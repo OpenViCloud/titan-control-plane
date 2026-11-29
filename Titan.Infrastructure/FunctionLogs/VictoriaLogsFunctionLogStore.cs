@@ -49,7 +49,7 @@ public class VictoriaLogsFunctionLogStore(IHttpClientFactory clients, IOptions<F
         {
             return Parse(body);
         }
-        catch (Exception e) when (e is JsonException or KeyNotFoundException or FormatException or InvalidOperationException)
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or FormatException or InvalidOperationException or ArgumentNullException)
         {
             throw new FunctionLogStoreException("GET /select/logsql/query: an answer that is no list of log lines");
         }

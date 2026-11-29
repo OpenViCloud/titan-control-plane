@@ -4,8 +4,7 @@ namespace Titan.Tests.Domain;
 
 // A function's suspension follows its tenant's (titan-ops features/ovc-function/design.md#function-lifecycle): what is
 // wanted, what was last sent to the cluster, and at most one suspend or resume waiting. One is asked only while no
-// deploy or delete waits, so the cluster never sees a suspension and a deploy or delete of the function at once in an
-// order the control plane did not choose; the end of that operation asks the one held back.
+// deploy or delete waits; the end of that operation asks the one held back.
 public class FunctionSuspensionTests
 {
     private static Function ARunningFunction()

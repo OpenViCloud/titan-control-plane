@@ -9,7 +9,7 @@ namespace Titan.Infrastructure.Migrations
     /// A function's suspension, the second axis beside its deploy or delete (titan-ops features/ovc-function/design.md#function-lifecycle):
     /// what the tenant wants, what was last sent, and the suspend or resume waiting with its last failure. Every row
     /// starts not suspended and never sent: a function of a tenant Suspended before this runs stays on the public gateway
-    /// until the tenant is made Active and suspended again (on 2026-11-29 dev had no Suspended tenant, prd no function).
+    /// until the tenant is made Active and suspended again.
     /// The lane of the two new kinds is the function lane. core.pending_requests does not read the suspension: it waits on
     /// no status.
     /// </summary>

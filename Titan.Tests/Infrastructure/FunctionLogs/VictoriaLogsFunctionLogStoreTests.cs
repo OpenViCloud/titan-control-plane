@@ -90,6 +90,7 @@ public class VictoriaLogsFunctionLogStoreTests
     [Theory]
     [InlineData("<html>proxy error</html>")]
     [InlineData("{\"_msg\":\"no time\"}")]
+    [InlineData("{\"_time\":null,\"_msg\":\"a null time\"}")]
     public async Task Read_AnAnswerThatIsNoListOfLines_IsANamedFailure(string body)
     {
         var stub = new Stub(_ => Lines(body));
