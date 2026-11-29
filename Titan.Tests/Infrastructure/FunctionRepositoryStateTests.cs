@@ -7,7 +7,9 @@ namespace Titan.Tests.Infrastructure;
 
 // Every function query is the SQL twin of a Domain bool (titan-ops architecture/domain-methods.md#plain-code): the tenant
 // list and the quota (OccupiesQuota, !IsDeleted), the reconciler's set (IsReconcilable) and the cleanup's
-// (VersionsToClean). Every shape goes through each query and is compared with the bool. One row per shape.
+// (VersionsToClean). Every shape goes through each query and is compared with the bool. One row per shape. The other
+// tests read what a query loads: FindByIdAsync's function with its versions and operation, and the reconciler's set
+// with the versions the Domain reads.
 //
 // Silent about: Postgres-only behaviour (InMemory runs the same LINQ, not the SQL EF makes of it) and the row lock;
 // FunctionRequestsDbTests holds those.
@@ -79,6 +81,25 @@ public class FunctionRepositoryStateTests
         Assert.Equal(["deleted", "deleted-at-once", "discarding"], NamesOf(await repo.ListWithCodeToCleanAsync()));
         Assert.Equal(["active", "deleting", "failed-but-named", "not-found"], NamesOf(await repo.ListReconcilableInClusterAsync(Cluster)));
         Assert.Equal(8, await repo.CountActiveByTenantAsync(Tenant));
+    }
+
+    // The reconciler compares the cluster with what a function at rest should hold there: its running version, that
+    // version's schedule, and Suspended. A set read without the versions has no desired state, and the reconciler then
+    // checks only that the Service exists.
+    [Fact]
+    public async Task TheReconcilersSet_ComesWithItsVersions_SoAFunctionAtRestHasItsDesiredState()
+    {
+        Function function = TestFunctions.AFunction(Tenant);
+        FunctionVersion version = function.AddVersion(TestFunctions.Spec(function, schedule: "*/5 * * * *"));
+        function.Running(version);
+        await using TitanDbContext db = NewDb();
+        db.Functions.Add(function);
+        await db.SaveChangesAsync();
+
+        Function listed = Assert.Single(await new FunctionRepository(db).ListReconcilableInClusterAsync(Cluster));
+
+        Assert.NotSame(function, listed);
+        Assert.Equal(new FunctionDesired(version.Id, "*/5 * * * *", false), listed.DesiredOnTheCluster());
     }
 
     [Fact]
