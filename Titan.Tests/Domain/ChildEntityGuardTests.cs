@@ -183,6 +183,7 @@ public class ChildEntityGuardTests
     {
         ["Legal"] = "the aggregate is Acceptance; the name matches Endpoints/Legal",
         ["Cluster"] = "no aggregate: a cluster is config",
+        ["FunctionCluster"] = "no aggregate: a function cluster is config (FunctionClusterOptions)",
         ["OsImage"] = "no aggregate: read live from Incus",
         ["Metering"] = "no aggregate: the background meters",
         ["Backup"] = "no aggregate of this name: BackupRecord and BackupObservation, and the VMs and volumes it reads",

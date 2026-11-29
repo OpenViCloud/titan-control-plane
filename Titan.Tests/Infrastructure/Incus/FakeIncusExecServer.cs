@@ -30,7 +30,7 @@ internal sealed class FakeIncusExecServer : IAsyncDisposable
         IgnoresEof,        // the guest command keeps running after stdin EOF until it gets a signal
         EndsAfterBanner,   // the guest command writes Banner and exits on its own (the user typed exit)
         Swallows,          // the guest command reads stdin and writes nothing back
-        Chatty,            // the guest command writes a byte every 200 ms without being asked, until stdin closes
+        Chatty,            // the guest command writes a byte each time the test calls Chat(), without being asked by the customer, until stdin closes
         FragmentedBurst,   // after Banner, 32 KiB as one frame without FIN then an empty final frame (gorilla's large write), then echoes
         StallsUpgrade,     // POST exec answers, the websocket upgrade never does
         Floods,            // after Banner, writes 64 KiB messages as fast as the reader takes them, up to 4 MiB
@@ -50,6 +50,11 @@ internal sealed class FakeIncusExecServer : IAsyncDisposable
     // Bytes the guest command has read from stdin: a test waits on it before moving a fake clock.
     public long StdinBytes => Interlocked.Read(ref _stdinBytes);
     private long _stdinBytes;
+
+    // Chatty: one byte per release, so a test that moves a fake clock decides when a byte comes. A timer in real time lets
+    // bytes pile up while the test thread stalls, and the test then moves the clock past them with no byte stamped.
+    private readonly SemaphoreSlim _chat = new(0);
+    public void Chat() => _chat.Release();
 
     private readonly WebApplication _app;
     public string Endpoint { get; }
@@ -327,10 +332,16 @@ internal sealed class FakeIncusExecServer : IAsyncDisposable
         {
             _ = Task.Run(async () =>
             {
-                while (!stopChatter.IsCancellationRequested)
+                try
                 {
-                    await Task.Delay(200);
-                    await stdout.SendAsync(Encoding.ASCII.GetBytes("."), WebSocketMessageType.Binary, true, CancellationToken.None);
+                    while (!stopChatter.IsCancellationRequested)
+                    {
+                        await _chat.WaitAsync(stopChatter.Token);
+                        await stdout.SendAsync(Encoding.ASCII.GetBytes("."), WebSocketMessageType.Binary, true, CancellationToken.None);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
                 }
             });
         }

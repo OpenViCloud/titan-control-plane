@@ -332,6 +332,7 @@ public class ShellRelayTests
         await ReadAsync(rig.Customer, FakeIncusExecServer.Banner.Length);
         for (int i = 0; i < 10; i++)
         {
+            rig.Incus.Chat();
             Assert.Equal(".", await ReadAsync(rig.Customer, 1));
             rig.Clock.Advance(TimeSpan.FromMilliseconds(250));
         }
@@ -378,7 +379,8 @@ public class ShellRelayTests
         Assert.Equal(ShellEnding.Idle, result.Ending);
     }
 
-    // An SSH server writes its banner before it reads anything: nc that ends with no byte found nothing listening.
+    // An SSH server writes its banner before it reads anything: a command that ends with no byte means port 22 gave nothing
+    // back (nc found nothing listening, or the connection ended before a banner), whatever the cause.
     [Fact]
     public async Task ACommandThatEndsWithoutAByte_EndedWithoutOutput()
     {

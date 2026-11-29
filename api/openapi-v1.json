@@ -2531,6 +2531,31 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "config",
+                  "code"
+                ],
+                "properties": {
+                  "config": {
+                    "description": "JSON of the version\u0027s configuration: runtime, handler, memoryMiB, timeoutSeconds, env, secrets, schedule. Sent as its own part.",
+                    "$ref": "#/components/schemas/UploadFunctionVersionConfig"
+                  },
+                  "code": {
+                    "type": "string",
+                    "description": "The zip of the function\u0027s code, at most 50 MiB.",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "401": {
             "description": "Unauthorized"
@@ -2574,6 +2599,68 @@
             }
           }
         }
+      }
+    },
+    "/v1/function-clusters": {
+      "get": {
+        "tags": [
+          "V1"
+        ],
+        "operationId": "TitanInfrastructureEndpointsCatalogListFunctionClustersEndpoint",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ClusterInfo"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "JWTBearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/function-runtimes": {
+      "get": {
+        "tags": [
+          "V1"
+        ],
+        "operationId": "TitanInfrastructureEndpointsCatalogListFunctionRuntimesEndpoint",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FunctionRuntimeQueryResult"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "JWTBearerAuth": []
+          }
+        ]
       }
     },
     "/v1/os-images": {
@@ -4798,6 +4885,67 @@
         "type": "object",
         "additionalProperties": false
       },
+      "UploadFunctionVersionConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "runtime": {
+            "type": "string",
+            "nullable": true
+          },
+          "handler": {
+            "type": "string",
+            "nullable": true
+          },
+          "memoryMiB": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "env": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          "secrets": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": {
+              "nullable": true,
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/UploadFunctionVersionSecretConfig"
+                }
+              ]
+            }
+          },
+          "schedule": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "UploadFunctionVersionSecretConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "secret": {
+            "type": "string",
+            "nullable": true
+          },
+          "version": {
+            "nullable": true
+          }
+        }
+      },
       "ClusterInfo": {
         "type": "object",
         "additionalProperties": false,
@@ -4807,6 +4955,20 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "FunctionRuntimeQueryResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "supportEndsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           }
         }
       },
