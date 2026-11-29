@@ -8,7 +8,7 @@ namespace Titan.Domain.Aggregates.Vm;
 /// only the root reaches the methods below, and handlers go through Vm.AddKeys, KeyAdditionSucceeded,
 /// KeyAdditionFailed and EndWithItsVm.
 ///
-/// One operation, no counterpart on Incus to observe once it ends: unlike the eight types on
+/// One operation, no counterpart on Incus to observe once it ends: unlike the ten types on
 /// titan-ops architecture/resource-lifecycle.md#shape, this entity carries no Operation value object and no
 /// MarkObserved/MarkNotFound — there is nothing a reconciler could see here that the one report does not already
 /// settle. Its waiting operation and last failure are flat properties instead, named as the other types' Operation
