@@ -31,6 +31,18 @@ public class FunctionConfiguration : IEntityTypeConfiguration<Function>
             o.Property(x => x.FailedAt).HasColumnName("request_failed_at");
             o.Property(x => x.LastSeenStatus).HasColumnName("observed_state").HasConversion<string>();
         });
+        // The suspension's own request, beside the deploy's or delete's: core.pending_requests does not read it.
+        builder.Property(f => f.Suspended).HasColumnName("suspended").HasDefaultValue(false);
+        builder.Property(f => f.SuspensionSent).HasColumnName("suspension_sent").HasDefaultValue(false);
+        builder.OwnsOne(f => f.SuspensionOperation, o =>
+        {
+            o.Property(x => x.PendingId).HasColumnName("suspension_request_id");
+            o.Property(x => x.AskedAt).HasColumnName("suspension_request_asked_at");
+            o.Property(x => x.FailureReason).HasColumnName("suspension_failure_reason").HasColumnType("text");
+            o.Property(x => x.FailureDetail).HasColumnName("suspension_failure_detail").HasColumnType("text");
+            o.Property(x => x.FailedAt).HasColumnName("suspension_failed_at");
+            o.Ignore(x => x.LastSeenStatus);
+        });
         builder.Property(f => f.RunningVersionId).HasColumnName("running_version_id");
         builder.Property(f => f.DeployingVersionId).HasColumnName("deploying_version_id");
         builder.Property(f => f.CreatedAt).HasColumnName("created_at");

@@ -82,7 +82,7 @@ public class FunctionServiceTests
 
     private DeleteFunctionCommandHandler Delete() => new(_repo, _currentUser.Object, _commands.Object);
 
-    private EndFunctionRequestCommandHandler End() => new(_repo);
+    private EndFunctionRequestCommandHandler End() => new(_repo, _commands.Object);
 
     private CleanFunctionCodeCommandHandler Cleanup() => new(_repo, _store, _registry, NullLogger<CleanFunctionCodeCommandHandler>.Instance);
 
@@ -801,6 +801,27 @@ public class FunctionServiceTests
         Assert.Equal(
             [(active.Id, _tenantId, "Exists"), (missing.Id, _tenantId, "NotFound")],
             rows.Select(r => (r.Id, r.TenantId, r.CurrentExistence)).OrderBy(r => r.CurrentExistence));
+    }
+
+    // What the function should be on the cluster rides along only at rest: while an operation waits, its CronJob or
+    // visibility may be on the way (titan-ops features/ovc-function/design.md#function-lifecycle).
+    [Fact]
+    public async Task Reconcile_CarriesTheDesiredStateOfAFunctionAtRest_TheRunningVersionsScheduleAndTheSuspension()
+    {
+        Function scheduled = Seed();
+        FunctionVersion version = scheduled.AddVersion(TestFunctions.Spec(scheduled, schedule: "*/5 * * * *"));
+        _registry.Images.Add(version.ImageDigest);
+        scheduled.Running(version);
+        Function deploying = Seed(TestFunctions.AFunction(_tenantId, name: "deploying"));
+        deploying.Running(VersionOn(deploying));
+        deploying.Deploy(VersionOn(deploying).Id);
+
+        List<ReconcilableFunctionQueryResult> rows = await new ListReconcilableFunctionsQueryHandler(_repo)
+            .HandleAsync(new ListReconcilableFunctionsQuery(FnDev));
+
+        ReconcilableFunctionQueryResult atRest = rows.Single(r => r.Id == scheduled.Id);
+        Assert.Equal(new ReconcilableFunctionDesiredQueryResult(version.Id, "*/5 * * * *", false), atRest.Desired);
+        Assert.Null(rows.Single(r => r.Id == deploying.Id).Desired);
     }
 
     // ── cleanup ──

@@ -2405,6 +2405,66 @@
         ]
       }
     },
+    "/v1/tenant/functions/{functionId}/logs": {
+      "get": {
+        "tags": [
+          "V1"
+        ],
+        "operationId": "TitanInfrastructureEndpointsFunctionGetFunctionLogsEndpoint",
+        "parameters": [
+          {
+            "name": "functionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "guid"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "nullable": true
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "nullable": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FunctionLogLineQueryResult"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "JWTBearerAuth": []
+          }
+        ]
+      }
+    },
     "/v1/tenant/functions/{functionId}/versions": {
       "get": {
         "tags": [
@@ -4629,6 +4689,31 @@
           "Deleted",
           "NotFound"
         ]
+      },
+      "FunctionLogLineQueryResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "versionId": {
+            "type": "string",
+            "format": "guid",
+            "nullable": true
+          },
+          "stream": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "GetFunctionLogsRequest": {
+        "type": "object",
+        "additionalProperties": false
       },
       "FunctionVersionQueryResult": {
         "type": "object",

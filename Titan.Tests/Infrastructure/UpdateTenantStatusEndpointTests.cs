@@ -3,8 +3,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Titan.Application.Abstractions;
 using Titan.Application.Commands.Billing.TenantActivation;
-using Titan.Application.Commands.Platform.Tenant;
+using Titan.Application.Commands.Billing.TenantActivation.Contracts;
 using Titan.Application.Options;
+using Titan.Application.Services.Compute.Function;
 using Titan.Application.Services.Networking.Network;
 using Titan.Domain.Aggregates.ClusterIpv6Route;
 using Titan.Domain.Aggregates.Wallet;
@@ -20,7 +21,8 @@ namespace Titan.Tests.Infrastructure;
 
 // The admin's Active is where a tenant is activated by hand. The endpoint reads the status once and sends Active to
 // Billing's ActivateTenantCommandHandler, which opens the wallet in the same save
-// (titan-ops architecture/tenancy-and-admin.md#approval-is-activation), and everything else to Platform's handler. Pinned:
+// (titan-ops architecture/tenancy-and-admin.md#approval-is-activation), and everything else to UpdateTenantStatusCommandHandler,
+// beside it in Billing. Pinned:
 //   • the wallet and the Active tenant commit together, in one save;
 //   • no wallet for a tenant id that is not a tenant (nothing ties wallets to tenants in the database);
 //   • Suspended, or a status the handler refuses, opens no wallet;
@@ -46,9 +48,11 @@ public class UpdateTenantStatusEndpointTests
     private UpdateTenantStatusEndpoint Endpoint(Guid tenantId) =>
         Factory.Create<UpdateTenantStatusEndpoint>(
             ctx => ctx.Request.RouteValues["tenantId"] = tenantId.ToString(),
-            new UpdateTenantStatusCommandHandler(_tenantRepo.Object),
+            new UpdateTenantStatusCommandHandler(_tenantRepo.Object, NoFunctions()),
             new ActivateTenantCommandHandler(_tenantRepo.Object, _walletRepo.Object,
-                new TenantActivation(_walletRepo.Object), NoDefaultNetwork()));
+                new TenantActivation(_walletRepo.Object), NoDefaultNetwork(), NoFunctions()));
+
+    private static TenantFunctionSuspension NoFunctions() => new(new FakeFunctionRepository(), Mock.Of<IProviderCommandQueue>());
 
     private Tenant Known(Tenant tenant)
     {

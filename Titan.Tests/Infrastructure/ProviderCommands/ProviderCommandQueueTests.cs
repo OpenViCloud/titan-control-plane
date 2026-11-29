@@ -148,6 +148,7 @@ public class ProviderCommandQueueTests
             [ProviderCommandKinds.FunctionRuntimeSync] = null,
             // In the tenant's function lane (ProviderCommandKinds.Function).
             [ProviderCommandKinds.FunctionDeploy] = function.TenantId, [ProviderCommandKinds.FunctionDelete] = function.TenantId,
+            [ProviderCommandKinds.FunctionSuspend] = function.TenantId, [ProviderCommandKinds.FunctionResume] = function.TenantId,
             [ProviderCommandKinds.ClusterBackup] = null,
             [ProviderCommandKinds.RestoreDrill] = null,
             // Leased on the drill's loop: a row with the tenant would sit in that tenant's command lane.
@@ -183,6 +184,7 @@ public class ProviderCommandQueueTests
         await queue.EnqueueFunctionRuntimeSyncAsync(ARuntime(), "fn-dev", Guid.NewGuid());
         await queue.EnqueueFunctionDeployAsync(function, version, Guid.NewGuid());
         await queue.EnqueueFunctionDeleteAsync(function, Guid.NewGuid());
+        await EnqueueSuspendAndResume(queue, function);
         await queue.EnqueueClusterBackupAsync("mock", new DateOnly(2026, 11, 11));
         await queue.EnqueueRestoreDrillAsync("mock", new DateOnly(2026, 11, 11), "vm", Guid.NewGuid(), "vm-x", "web-1", "t-1", Guid.NewGuid());
         await queue.EnqueueVmRestoreAsync(vm, restoredVm, Guid.NewGuid(), ArchiveKey, "t-1", []);
@@ -235,6 +237,7 @@ public class ProviderCommandQueueTests
             [ProviderCommandKinds.FunctionRuntimeSync] = null,
             // A deploy and a delete of one function never run at once.
             [ProviderCommandKinds.FunctionDeploy] = function.Id, [ProviderCommandKinds.FunctionDelete] = function.Id,
+            [ProviderCommandKinds.FunctionSuspend] = function.Id, [ProviderCommandKinds.FunctionResume] = function.Id,
             [ProviderCommandKinds.ClusterBackup] = null,
             [ProviderCommandKinds.RestoreDrill] = null,
             // The row holds the new VM or volume, whose create it is; the source keeps its own commands and backups.
@@ -270,6 +273,7 @@ public class ProviderCommandQueueTests
         await queue.EnqueueFunctionRuntimeSyncAsync(ARuntime(), "fn-dev", Guid.NewGuid());
         await queue.EnqueueFunctionDeployAsync(function, version, Guid.NewGuid());
         await queue.EnqueueFunctionDeleteAsync(function, Guid.NewGuid());
+        await EnqueueSuspendAndResume(queue, function);
         await queue.EnqueueClusterBackupAsync("mock", new DateOnly(2026, 11, 11));
         await queue.EnqueueRestoreDrillAsync("mock", new DateOnly(2026, 11, 11), "vm", Guid.NewGuid(), "vm-x", "web-1", "t-1", Guid.NewGuid());
         await queue.EnqueueVmRestoreAsync(vm, restoredVm, Guid.NewGuid(), ArchiveKey, "t-1", []);
@@ -1122,6 +1126,34 @@ public class ProviderCommandQueueTests
         Assert.Equal("", payload.RootElement.GetProperty("schedule").GetString());
     }
 
+    // A suspend while the function's last suspension sent is one, else a resume: the kind follows what the function asked
+    // the cluster, each keyed per request (titan-ops features/ovc-function/design.md#function-lifecycle).
+    [Fact]
+    public async Task FunctionSuspension_IsASuspendOrAResume_ByWhatTheFunctionLastSent_KeyedPerRequest()
+    {
+        Function function = AFunctionVersion().Function;
+        Guid suspend = Guid.NewGuid(), resume = Guid.NewGuid();
+        ProviderCommandQueue queue = Queue();
+
+        function.Suspend();
+        await queue.EnqueueFunctionSuspensionAsync(function, suspend);
+        function.Resume();
+        await queue.EnqueueFunctionSuspensionAsync(function, resume);
+
+        Assert.Equal([$"function-suspend-{function.Id}-{suspend}", $"function-resume-{function.Id}-{resume}"], _repo.Rows.Select(r => r.Key));
+        Assert.Equal([ProviderCommandKinds.FunctionSuspend, ProviderCommandKinds.FunctionResume], _repo.Rows.Select(r => r.Kind));
+        Assert.All(_repo.Rows, r => Assert.Equal(function.TenantId, r.TenantId));
+        Assert.All(_repo.Rows, r => Assert.Equal(function.Id, r.ResourceId));
+    }
+
+    private static async Task EnqueueSuspendAndResume(ProviderCommandQueue queue, Function function)
+    {
+        function.Suspend();
+        await queue.EnqueueFunctionSuspensionAsync(function, Guid.NewGuid());
+        function.Resume();
+        await queue.EnqueueFunctionSuspensionAsync(function, Guid.NewGuid());
+    }
+
     [Fact]
     public async Task FunctionDelete_CarriesTheFunction_TheRequest_AndTheTenant()
     {
@@ -1392,6 +1424,14 @@ public class ProviderCommandQueueTests
             }
             case ProviderCommandKinds.FunctionDelete:
                 return queue.EnqueueFunctionDeleteAsync(AFunctionVersion("mock").Function, request);
+            case ProviderCommandKinds.FunctionSuspend:
+            {
+                Function function = AFunctionVersion("mock").Function;
+                function.Suspend();
+                return queue.EnqueueFunctionSuspensionAsync(function, request);
+            }
+            case ProviderCommandKinds.FunctionResume:
+                return queue.EnqueueFunctionSuspensionAsync(AFunctionVersion("mock").Function, request);
             case ProviderCommandKinds.ClusterBackup:
                 return queue.EnqueueClusterBackupAsync("mock", new DateOnly(2026, 11, 11));
             case ProviderCommandKinds.RestoreDrill:
@@ -1447,6 +1487,9 @@ public class ProviderCommandQueueTests
         // OpenViCloud/titan-function-worker:resource/function/deploy.go and delete.go.
         { ProviderCommandKinds.FunctionDeploy, ["concurrency", "containerLimits", "cpu", "env", "functionId", "handler", "image", "maxInstances", "memoryMiB", "requestId", "schedule", "secrets", "tenantId", "tenantQuota", "timeoutSeconds", "versionId"] },
         { ProviderCommandKinds.FunctionDelete, ["functionId", "requestId", "tenantId"] },
+        // OpenViCloud/titan-function-worker:resource/function/suspend.go suspensionPayload.
+        { ProviderCommandKinds.FunctionSuspend, ["functionId", "requestId", "tenantId"] },
+        { ProviderCommandKinds.FunctionResume, ["functionId", "requestId", "tenantId"] },
         { ProviderCommandKinds.ClusterBackup, [] },
         { ProviderCommandKinds.RestoreDrill, ["externalId", "kind", "name", "projectName", "resourceId", "tenantId"] },
         { ProviderCommandKinds.VmRestore, ["backupKey", "diskSizeGb", "name", "projectName", "requestId", "sourceVmId", "tenantId", "vmId", "volumes"] },

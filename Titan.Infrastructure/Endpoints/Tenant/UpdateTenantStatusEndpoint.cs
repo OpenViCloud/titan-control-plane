@@ -1,16 +1,15 @@
 using FastEndpoints;
 using Titan.Application.Commands.Billing.TenantActivation;
 using Titan.Application.Commands.Billing.TenantActivation.Contracts;
-using Titan.Application.Commands.Platform.Tenant;
-using Titan.Application.Commands.Platform.Tenant.Contracts;
 using Titan.Domain.Aggregates.Tenant;
 
 namespace Titan.Infrastructure.Endpoints.Tenant;
 
 public record UpdateStatusRequest(string Status);
 
-// One route, two modules: Active is Billing's handler, which opens the wallet with the activation
-// (titan-ops architecture/tenancy-and-admin.md#approval-is-activation); Suspended and anything else is Platform's. The
+// One route, two handlers, both in Billing: Active opens the wallet with the activation
+// (titan-ops architecture/tenancy-and-admin.md#approval-is-activation); Suspended and anything else goes to
+// UpdateTenantStatusCommandHandler, which also reaches the tenant's functions. The
 // status is read before the tenant is looked up, so a status that is no status name answers 400 before a 404.
 public class UpdateTenantStatusEndpoint(
     UpdateTenantStatusCommandHandler updateStatus,

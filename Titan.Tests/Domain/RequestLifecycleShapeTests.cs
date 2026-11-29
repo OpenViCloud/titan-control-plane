@@ -187,8 +187,10 @@ public class RequestLifecycleShapeTests
     // So does a function runtime in a function cluster (titan-ops features/ovc-function/design.md#runtimes).
     private static readonly string[] FunctionRuntimeReportMoves = ["SyncSucceeded", "SyncFailed"];
 
-    // A function ends its deploy or delete by the status it waits in (titan-ops features/ovc-function/design.md#function-lifecycle).
-    private static readonly string[] FunctionReportMoves = ["DeploySucceeded", "DeployFailed", "DeleteSucceeded", "DeleteFailed"];
+    // A function ends its deploy or delete by the status it waits in, and its suspend or resume by the request it waits on
+    // (titan-ops features/ovc-function/design.md#function-lifecycle).
+    private static readonly string[] FunctionReportMoves =
+        ["DeploySucceeded", "DeployFailed", "DeleteSucceeded", "DeleteFailed", "SuspensionSucceeded", "SuspensionFailed"];
 
     // A load balancer ends its create, update or delete by the status it waits in (titan-ops features/load-balancer/design.md#lb-lifecycle).
     private static readonly string[] LoadBalancerReportMoves =
@@ -412,6 +414,12 @@ public class RequestLifecycleShapeTests
     private static Function FunctionWaitingFor(string move)
     {
         Function function = TestFunctions.AFunction();
+        if (move.StartsWith("Suspension", StringComparison.Ordinal))
+        {
+            function.Running();
+            function.Suspend();
+            return function;
+        }
         if (move.StartsWith("Deploy", StringComparison.Ordinal))
         {
             function.Deploy(function.WithVersion().Id);

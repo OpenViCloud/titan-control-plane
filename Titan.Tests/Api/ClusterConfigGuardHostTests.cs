@@ -97,6 +97,23 @@ public class ClusterConfigGuardHostTests
         Assert.Contains("FunctionSecrets__Keys__", ex.ToString());
     }
 
+    // The function logs are read from the cluster's store (titan-ops features/ovc-function/design.md#function-logs):
+    // without it a function's log could not be read, so the control plane does not start.
+    [Fact]
+    public async Task AFunctionClusterWithoutTheLogStore_DoesNotStart()
+    {
+        var settings = AValidCluster();
+        settings["FunctionClusters:0:Id"] = "fn-dev";
+        WithFunctionArtifacts(settings);
+        settings.Remove("FunctionLogs:Password");
+        await using var factory = new ProductionFactory(settings);
+        await factory.InitializeAsync();
+
+        var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        Assert.Contains("FunctionLogs__Username and FunctionLogs__Password are required", ex.ToString());
+    }
+
     [Fact]
     public async Task AFunctionClusterOfItsOwnId_Starts()
     {
@@ -123,6 +140,9 @@ public class ClusterConfigGuardHostTests
         settings["FunctionCode:SecretAccessKey"] = "secret";
         settings["FunctionRegistry:PushUrl"] = "http://registry.function.test:5100";
         settings["FunctionRegistry:PullHost"] = "localhost:5100";
+        settings["FunctionLogs:Url"] = "http://logs.function.test:9428";
+        settings["FunctionLogs:Username"] = "titan";
+        settings["FunctionLogs:Password"] = "logs-password";
     }
 
     private sealed class ProductionFactory(Dictionary<string, string> settings) : RealHostFactory(
