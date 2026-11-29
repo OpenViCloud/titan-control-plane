@@ -59,6 +59,45 @@ public class SuccessCodeSpecTests(OpenApiSpecTests.ApiFactory factory) : IClassF
         return File.ReadAllText(files[0]);
     }
 
+    // titan-ops architecture/http-contract.md#create-returns-id: a create's body is exactly the one id it made. Read from
+    // the committed spec, which OpenApiSpecTests keeps equal to the host's: every POST answering 201 or 202 with a body.
+    [Fact]
+    public void EveryCreatesBody_IsExactlyOneProperty()
+    {
+        using var spec = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(RepoRoot.ControlPlane, "api", "openapi-v1.json")));
+        var schemas = spec.RootElement.GetProperty("components").GetProperty("schemas");
+        var creates = new List<string>();
+        var offenders = new List<string>();
+        foreach (var path in spec.RootElement.GetProperty("paths").EnumerateObject())
+        {
+            if (!path.Value.TryGetProperty("post", out var post))
+            {
+                continue;
+            }
+            foreach (string code in new[] { "201", "202" })
+            {
+                if (!post.GetProperty("responses").TryGetProperty(code, out var response) || !response.TryGetProperty("content", out var content))
+                {
+                    continue;
+                }
+                var schema = content.GetProperty("application/json").GetProperty("schema");
+                if (schema.TryGetProperty("$ref", out var reference))
+                {
+                    schema = schemas.GetProperty(reference.GetString()!.Split('/')[^1]);
+                }
+                creates.Add(path.Name);
+                int properties = schema.TryGetProperty("properties", out var listed) ? listed.EnumerateObject().Count() : 0;
+                if (properties != 1)
+                {
+                    offenders.Add($"POST {path.Name} {code}: {properties} properties");
+                }
+            }
+        }
+
+        Assert.True(creates.Count >= 16, $"only {creates.Count} creates with a body found: the scan reads nothing");
+        Assert.True(offenders.Count == 0, "A create answers more than its id: " + string.Join(" | ", offenders));
+    }
+
     [Fact]
     public void EveryPublicOperation_DeclaresTheSuccessCodeItSends()
     {
