@@ -45,7 +45,14 @@ public class VictoriaLogsFunctionLogStore(IHttpClientFactory clients, IOptions<F
         {
             throw new FunctionLogStoreException("GET /select/logsql/query: no answer in time");
         }
-        return Parse(body);
+        try
+        {
+            return Parse(body);
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or FormatException or InvalidOperationException)
+        {
+            throw new FunctionLogStoreException("GET /select/logsql/query: an answer that is no list of log lines");
+        }
     }
 
     // One JSON object a line, in no order: the newest come first here.

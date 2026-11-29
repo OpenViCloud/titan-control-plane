@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Titan.Application.Abstractions;
 using Titan.Application.Commands.Billing.TenantActivation;
-using Titan.Application.Commands.Platform.Tenant;
+using Titan.Application.Commands.Billing.TenantActivation.Contracts;
 using Titan.Application.Options;
 using Titan.Application.Services.Compute.Function;
 using Titan.Application.Services.Networking.Network;

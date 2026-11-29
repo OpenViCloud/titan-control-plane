@@ -5,7 +5,6 @@ using Titan.Application.Commands.Billing.TenantActivation;
 using Titan.Application.Commands.Billing.TenantActivation.Contracts;
 using Titan.Application.Commands.Compute.Function;
 using Titan.Application.Commands.Compute.Function.Contracts;
-using Titan.Application.Commands.Platform.Tenant.Contracts;
 using Titan.Application.Options;
 using Titan.Application.Services.Compute.Function;
 using Titan.Application.Services.Networking.Network;

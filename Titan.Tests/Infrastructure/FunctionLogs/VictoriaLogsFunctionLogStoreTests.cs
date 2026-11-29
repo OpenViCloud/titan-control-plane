@@ -87,6 +87,16 @@ public class VictoriaLogsFunctionLogStoreTests
         Assert.DoesNotContain("pa55word", e.Message);
     }
 
+    [Theory]
+    [InlineData("<html>proxy error</html>")]
+    [InlineData("{\"_msg\":\"no time\"}")]
+    public async Task Read_AnAnswerThatIsNoListOfLines_IsANamedFailure(string body)
+    {
+        var stub = new Stub(_ => Lines(body));
+
+        await Assert.ThrowsAsync<FunctionLogStoreException>(() => Store(stub).ReadAsync(TenantId, FunctionId, Since, 100));
+    }
+
     [Fact]
     public async Task Read_AStoreThatCannotBeReached_IsANamedFailure()
     {

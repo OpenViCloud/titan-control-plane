@@ -1,4 +1,4 @@
-using Titan.Application.Commands.Platform.Tenant.Contracts;
+using Titan.Application.Commands.Billing.TenantActivation.Contracts;
 using Titan.Application.Services.Compute.Function;
 using Titan.Domain.Aggregates.Tenant;
 using Titan.Domain.Exceptions;

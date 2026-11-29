@@ -94,6 +94,7 @@ public class SuccessCodeSpecTests(OpenApiSpecTests.ApiFactory factory) : IClassF
             }
         }
 
+        // 16: the public creates of api/openapi-v1.json on 2026-11-29 (ten 202, six 201; the admin's are not in it).
         Assert.True(creates.Count >= 16, $"only {creates.Count} creates with a body found: the scan reads nothing");
         Assert.True(offenders.Count == 0, "A create answers more than its id: " + string.Join(" | ", offenders));
     }

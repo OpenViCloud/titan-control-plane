@@ -4,9 +4,10 @@ public partial class Function
 {
     // ---- Suspension (titan-ops features/ovc-function/design.md#function-lifecycle): a suspended tenant's function is off
     // the public gateway with its schedule stopped. A second axis beside the deploy or delete, with one operation of its
-    // own at a time; one is asked only while no deploy or delete waits, so the cluster never runs a suspension and a
-    // deploy or delete of the function in an order the control plane did not choose. The end of either asks the one held
-    // back (AskSuspension).
+    // own at a time; one is asked only while no deploy or delete waits, and the end of either asks the one held back
+    // (AskSuspension). A deploy or delete asked while a suspension waits may still reach the cluster first: a deploy keeps
+    // what the suspension set (its own field manager), and suspends a CronJob it makes for a Service already off the
+    // public gateway.
 
     /// Whether the function's tenant is suspended: what the cluster should hold.
     public bool Suspended { get; private set; }
