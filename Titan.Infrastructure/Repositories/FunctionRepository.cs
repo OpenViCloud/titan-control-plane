@@ -42,9 +42,9 @@ public class FunctionRepository(TitanDbContext db) : IFunctionRepository
     public async Task<int> CountActiveByTenantAsync(Guid tenantId, CancellationToken ct = default) =>
         await db.Functions.CountAsync(f => f.TenantId == tenantId && f.Status != FunctionStatus.Deleted, ct);
 
-    // Function.IsReconcilable
+    // Function.IsReconcilable; with the versions, for Function.DesiredOnTheCluster.
     public async Task<List<Function>> ListReconcilableInClusterAsync(string clusterId, CancellationToken ct = default) =>
-        await db.Functions
+        await WithVersions()
             .Where(f => f.ClusterId == clusterId && f.ExternalId != null && f.Status != FunctionStatus.Deleted)
             .AsNoTracking()
             .ToListAsync(ct);

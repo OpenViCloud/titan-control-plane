@@ -81,6 +81,24 @@ public class FunctionRepositoryStateTests
         Assert.Equal(8, await repo.CountActiveByTenantAsync(Tenant));
     }
 
+    // The reconciler compares a function at rest with its running version's schedule: a set read without the versions
+    // has no running version, so no desired state, and a CronJob deleted by hand is never seen.
+    [Fact]
+    public async Task TheReconcilersSet_ComesWithItsVersions_SoAFunctionAtRestHasItsDesiredState()
+    {
+        Function function = TestFunctions.AFunction(Tenant);
+        FunctionVersion version = function.AddVersion(TestFunctions.Spec(function, schedule: "*/5 * * * *"));
+        function.Running(version);
+        await using TitanDbContext db = NewDb();
+        db.Functions.Add(function);
+        await db.SaveChangesAsync();
+
+        Function listed = Assert.Single(await new FunctionRepository(db).ListReconcilableInClusterAsync(Cluster));
+
+        Assert.NotSame(function, listed);
+        Assert.Equal(new FunctionDesired(version.Id, "*/5 * * * *", false), listed.DesiredOnTheCluster());
+    }
+
     [Fact]
     public async Task AFunction_RoundTrips_WithItsVersions_AndItsOperation()
     {
