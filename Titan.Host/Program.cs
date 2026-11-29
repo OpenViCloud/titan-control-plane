@@ -66,6 +66,7 @@ using CatTemplateQry = Titan.Application.Queries.Catalog.VmTemplate;
 using CatOfferingQry = Titan.Application.Queries.Catalog.VmOffering;
 using CatVolumeOfferingQry = Titan.Application.Queries.Catalog.VolumeOffering;
 using CatClusterQry = Titan.Application.Queries.Catalog.Cluster;
+using CatFunctionClusterQry = Titan.Application.Queries.Catalog.FunctionCluster;
 using CatOsImageQry = Titan.Application.Queries.Catalog.OsImage;
 using AdminVmCmd = Titan.Application.Commands.Admin.Vm;
 using AdminVmQry = Titan.Application.Queries.Admin.Vm;
@@ -383,6 +384,8 @@ builder.Services.AddScoped<CatFunctionRuntimeCmd.SyncFunctionRuntimesCommandHand
 builder.Services.AddScoped<CatFunctionRuntimeCmd.EndFunctionRuntimeSyncRequestCommandHandler>();
 builder.Services.AddScoped<CatFunctionRuntimeCmd.ObserveFunctionRuntimeCommandHandler>();
 builder.Services.AddScoped<CatFunctionRuntimeQry.ListAdminFunctionRuntimesQueryHandler>();
+builder.Services.AddScoped<CatFunctionRuntimeQry.ListFunctionRuntimesQueryHandler>();
+builder.Services.AddScoped<CatFunctionClusterQry.ListFunctionClustersQueryHandler>();
 builder.Services.AddScoped<CatFunctionRuntimeQry.ListReconcilableFunctionRuntimesQueryHandler>();
 builder.Services.AddScoped<CatOfferingQry.ListVmOfferingsQueryHandler>();
 builder.Services.AddScoped<CatVolumeOfferingQry.ListVolumeOfferingsQueryHandler>();
@@ -504,8 +507,12 @@ builder.Services.SwaggerDocument(o =>
         // titan-ops architecture/http-contract.md#idempotency-key: a create refuses a request without Idempotency-Key, so the published contract says
         // so — otherwise a client generated from this spec would send requests the server rejects.
         s.AddOperationFilter(AddRequiredIdempotencyKeyHeader);
+        // titan-ops features/ovc-function/design.md#function-surfaces: the upload reads its form itself, so nothing in the endpoint
+        // tells NSwag the body; without this a client generated from the spec has no body to send.
+        s.OperationProcessors.Add(new NSwag.Generation.Processors.OperationProcessor(DeclareTheUploadsMultipartBody));
         // titan-ops features/public-api/design.md#state-enums: a nullable enum field comes out as `oneOf`, which
-        // oapi-codegen turns into a wrapper type; `allOf` gives the client a plain pointer to the enum.
+        // oapi-codegen turns into a wrapper type; `allOf` gives the client a plain pointer to the enum. A map whose values are
+        // a nullable reference (the upload's secrets) is rewritten the same way.
         s.DocumentProcessors.Add(new NullableReferenceAsAllOf());
     };
     o.EndpointFilter = ep =>
@@ -652,6 +659,40 @@ app.Run();
 
 return 0;
 
+// The upload binds no request, so NSwag has no body to describe; the form is declared here: its config part from the
+// endpoint's own config type, its code part by hand (titan-ops features/ovc-function/design.md#function-surfaces).
+static bool DeclareTheUploadsMultipartBody(NSwag.Generation.Processors.Contexts.OperationProcessorContext context)
+{
+    var aspNetContext = context as NSwag.Generation.AspNetCore.AspNetCoreOperationProcessorContext;
+    EndpointDefinition? definition = aspNetContext?.ApiDescription.ActionDescriptor.EndpointMetadata
+        .OfType<EndpointDefinition>()
+        .FirstOrDefault();
+    if (definition?.EndpointType != typeof(Titan.Infrastructure.Endpoints.Function.UploadFunctionVersionEndpoint))
+    {
+        return true;
+    }
+
+    NJsonSchema.JsonSchema config = context.SchemaGenerator.Generate(
+        typeof(Titan.Infrastructure.Endpoints.Function.UploadFunctionVersionConfig), context.SchemaResolver);
+    var form = new NJsonSchema.JsonSchema { Type = NJsonSchema.JsonObjectType.Object };
+    form.Properties["config"] = new NJsonSchema.JsonSchemaProperty
+    {
+        Reference = config.ActualSchema,
+        IsRequired = true,
+    };
+    form.Properties["code"] = new NJsonSchema.JsonSchemaProperty
+    {
+        Type = NJsonSchema.JsonObjectType.String,
+        Format = NJsonSchema.JsonFormatStrings.Binary,
+        IsRequired = true,
+        Description = "The zip of the function's code, at most 50 MiB.",
+    };
+    var body = new NSwag.OpenApiRequestBody { IsRequired = true };
+    body.Content["multipart/form-data"] = new NSwag.OpenApiMediaType { Schema = form };
+    context.OperationDescription.Operation.RequestBody = body;
+    return true;
+}
+
 // Uses IRequiresIdempotencyKey, the same marker the middleware enforces (titan-ops architecture/http-contract.md#idempotency-key).
 static bool AddRequiredIdempotencyKeyHeader(NSwag.Generation.Processors.Contexts.OperationProcessorContext context)
 {
@@ -696,15 +737,25 @@ class NullableReferenceAsAllOf : NSwag.Generation.Processors.IDocumentProcessor
         {
             foreach (NJsonSchema.JsonSchemaProperty property in schema.Properties.Values)
             {
-                bool isNullableReference = property.IsNullableRaw == true && property.OneOf.Count == 1;
-                if (!isNullableReference)
+                AsAllOf(property);
+                // A map's values are a schema of their own: Dictionary<string, T?> comes out the same way.
+                if (property.AdditionalPropertiesSchema != null)
                 {
-                    continue;
+                    AsAllOf(property.AdditionalPropertiesSchema);
                 }
-                NJsonSchema.JsonSchema reference = property.OneOf.Single();
-                property.OneOf.Clear();
-                property.AllOf.Add(reference);
             }
         }
+    }
+
+    private static void AsAllOf(NJsonSchema.JsonSchema schema)
+    {
+        bool isNullableReference = schema.IsNullableRaw == true && schema.OneOf.Count == 1;
+        if (!isNullableReference)
+        {
+            return;
+        }
+        NJsonSchema.JsonSchema reference = schema.OneOf.Single();
+        schema.OneOf.Clear();
+        schema.AllOf.Add(reference);
     }
 }

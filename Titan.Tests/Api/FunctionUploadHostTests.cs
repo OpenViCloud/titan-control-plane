@@ -127,4 +127,48 @@ public class FunctionUploadHostTests(FunctionUploadHostTests.FunctionHostFactory
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("VALIDATION_ERROR", await CodeOfAsync(response));
     }
+
+    // The spec the CLI and the provider are generated from must say what the form holds
+    // (titan-ops features/ovc-function/design.md#function-surfaces): oapi-codegen has no body to give them otherwise.
+    [Fact]
+    public async Task TheSpec_DeclaresTheUploadAsAMultipartForm_OfAConfigThatHasASchema_AndABinaryCode()
+    {
+        (HttpClient client, _) = await ClientWithAFunctionAsync();
+
+        using JsonDocument spec = JsonDocument.Parse(await client.GetStringAsync("/swagger/v1/swagger.json"));
+
+        JsonElement operation = spec.RootElement.GetProperty("paths").GetProperty("/v1/tenant/functions/{functionId}/versions").GetProperty("post");
+        JsonElement form = operation.GetProperty("requestBody").GetProperty("content").GetProperty("multipart/form-data").GetProperty("schema");
+        JsonElement properties = form.GetProperty("properties");
+        Assert.Equal("#/components/schemas/UploadFunctionVersionConfig", properties.GetProperty("config").GetProperty("$ref").GetString());
+        Assert.Equal(("string", "binary"), (properties.GetProperty("code").GetProperty("type").GetString(), properties.GetProperty("code").GetProperty("format").GetString()));
+        Assert.Equal(["code", "config"], form.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Order().ToArray());
+        Assert.True(operation.GetProperty("requestBody").GetProperty("required").GetBoolean());
+        JsonElement config = spec.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("UploadFunctionVersionConfig").GetProperty("properties");
+        Assert.Equal(["env", "handler", "memoryMiB", "runtime", "schedule", "secrets", "timeoutSeconds"],
+            config.EnumerateObject().Select(p => p.Name).Order().ToArray());
+    }
+
+    [Fact]
+    public async Task TheCatalog_OfACustomer_NamesTheFunctionCluster_AndTheRuntimesANewVersionTakes()
+    {
+        (HttpClient client, _) = await ClientWithAFunctionAsync();
+
+        using JsonDocument clusters = JsonDocument.Parse(await client.GetStringAsync("/v1/function-clusters"));
+        using JsonDocument runtimes = JsonDocument.Parse(await client.GetStringAsync("/v1/function-runtimes"));
+
+        Assert.Equal([FunctionCluster], clusters.RootElement.EnumerateArray().Select(c => c.GetProperty("id").GetString()!).ToArray());
+        string[] names = runtimes.RootElement.EnumerateArray().Select(r => r.GetProperty("name").GetString()!).ToArray();
+        Assert.Contains("python3.15", names);
+        Assert.Contains("go", names);
+    }
+
+    [Fact]
+    public async Task TheCatalog_WithoutACredential_Is401()
+    {
+        HttpClient anonymous = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/v1/function-clusters")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/v1/function-runtimes")).StatusCode);
+    }
 }

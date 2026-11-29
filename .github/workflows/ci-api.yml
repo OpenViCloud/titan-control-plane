@@ -5,7 +5,9 @@ name: CI — API contract
 # (titan-ops features/public-api/design.md#spec-breaking-gate).
 # --fail-on WARN, not ERR: response properties are not declared required, so removing one is only a
 # warning. api/breaking-change-levels.txt lowers the rules a client must tolerate (a new value in a
-# state enum) to INFO.
+# state enum) to INFO. api/breaking-change-ignore.txt names single operations that may not fail it, each with the
+# message oasdiff prints: today the upload of a function version, whose multipart form the server required before the
+# spec declared it, so no client generated from the spec could have called it.
 on:
   pull_request:
     branches: [main]
@@ -36,4 +38,5 @@ jobs:
           go run github.com/oasdiff/oasdiff@v1.11.7 breaking \
             "$RUNNER_TEMP/base-openapi-v1.json" api/openapi-v1.json \
             --fail-on WARN \
-            --severity-levels api/breaking-change-levels.txt
+            --severity-levels api/breaking-change-levels.txt \
+            --err-ignore api/breaking-change-ignore.txt
