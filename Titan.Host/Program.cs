@@ -511,7 +511,8 @@ builder.Services.SwaggerDocument(o =>
         // tells NSwag the body; without this a client generated from the spec has no body to send.
         s.OperationProcessors.Add(new NSwag.Generation.Processors.OperationProcessor(DeclareTheUploadsMultipartBody));
         // titan-ops features/public-api/design.md#state-enums: a nullable enum field comes out as `oneOf`, which
-        // oapi-codegen turns into a wrapper type; `allOf` gives the client a plain pointer to the enum.
+        // oapi-codegen turns into a wrapper type; `allOf` gives the client a plain pointer to the enum. A map whose values are
+        // a nullable reference (the upload's secrets) is rewritten the same way.
         s.DocumentProcessors.Add(new NullableReferenceAsAllOf());
     };
     o.EndpointFilter = ep =>
@@ -658,8 +659,8 @@ app.Run();
 
 return 0;
 
-// The upload binds no request, so NSwag has no body to describe; the form is declared here from the endpoint's own config type
-// (titan-ops features/ovc-function/design.md#function-surfaces).
+// The upload binds no request, so NSwag has no body to describe; the form is declared here: its config part from the
+// endpoint's own config type, its code part by hand (titan-ops features/ovc-function/design.md#function-surfaces).
 static bool DeclareTheUploadsMultipartBody(NSwag.Generation.Processors.Contexts.OperationProcessorContext context)
 {
     var aspNetContext = context as NSwag.Generation.AspNetCore.AspNetCoreOperationProcessorContext;
