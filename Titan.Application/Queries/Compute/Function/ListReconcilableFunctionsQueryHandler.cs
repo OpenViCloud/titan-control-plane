@@ -11,7 +11,17 @@ public class ListReconcilableFunctionsQueryHandler(IFunctionRepository repo)
     public async Task<List<ReconcilableFunctionQueryResult>> HandleAsync(ListReconcilableFunctionsQuery query, CancellationToken ct = default)
     {
         var rows = await repo.ListReconcilableInClusterAsync(query.ClusterId, ct);
-        return rows.Select(f => new ReconcilableFunctionQueryResult(f.Id, f.TenantId, f.IsSeenOnTheCluster ? "Exists" : "NotFound"))
+        return rows.Select(f => new ReconcilableFunctionQueryResult(f.Id, f.TenantId, f.IsSeenOnTheCluster ? "Exists" : "NotFound",
+                DesiredOf(f.DesiredOnTheCluster())))
             .ToList();
+    }
+
+    private static ReconcilableFunctionDesiredQueryResult? DesiredOf(Domain.Aggregates.Function.FunctionDesired? desired)
+    {
+        if (desired == null)
+        {
+            return null;
+        }
+        return new ReconcilableFunctionDesiredQueryResult(desired.VersionId, desired.Schedule, desired.Suspended);
     }
 }

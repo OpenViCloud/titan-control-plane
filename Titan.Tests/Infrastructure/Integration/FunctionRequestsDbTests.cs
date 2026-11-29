@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Titan.Application.Abstractions;
 using Titan.Application.Commands.Compute.Function;
 using Titan.Application.Commands.Compute.Function.Contracts;
+using Titan.Application.Services.Compute.Function;
 using Titan.Domain.Aggregates.Function;
 using Titan.Domain.Aggregates.ProviderCommand;
 using Titan.Infrastructure.Persistence;
@@ -104,7 +105,8 @@ public class FunctionRequestsDbTests(PostgresFixture pg)
 
         await using (TitanDbContext db = pg.NewDbContext())
         {
-            await new EndFunctionRequestCommandHandler(new FunctionRepository(db))
+            await new EndFunctionRequestCommandHandler(new FunctionRepository(db),
+                    new ProviderCommandQueue(new ProviderCommandRepository(db), TimeProvider.System))
                 .HandleAsync(new EndFunctionRequestCommand(function.Id, requestId, "Done"));
         }
 
@@ -141,5 +143,41 @@ public class FunctionRequestsDbTests(PostgresFixture pg)
 
         await using TitanDbContext read = pg.NewDbContext();
         Assert.False(await read.Set<FunctionVersion>().AnyAsync(v => v.Id == version.Id));
+    }
+
+    // A tenant's suspension through the real repository's lock of the tenant's functions: the deleted one is not read,
+    // the running one waits on a suspend whose command row sits in the tenant's function lane, all in one save.
+    [Fact]
+    public async Task ATenantsSuspension_LocksItsFunctionsNotDeleted_AndSavesEachSuspendWithItsCommand_InTheFunctionLane()
+    {
+        Function running = await StoredRunningFunctionAsync();
+        Function deleted = await StoredRunningFunctionAsync();
+        await using (TitanDbContext db = pg.NewDbContext())
+        {
+            Function gone = (await new FunctionRepository(db).FindByIdForUpdateAsync(deleted.Id))!;
+            gone.DeleteSucceeded(gone.Delete()!.OperationId);
+            await db.SaveChangesAsync();
+        }
+
+        await using (TitanDbContext db = pg.NewDbContext())
+        {
+            await new TenantFunctionSuspension(new FunctionRepository(db),
+                    new ProviderCommandQueue(new ProviderCommandRepository(db), TimeProvider.System))
+                .SuspendAsync(_tenant);
+            await db.SaveChangesAsync();
+        }
+
+        await using TitanDbContext read = pg.NewDbContext();
+        Function stored = (await new FunctionRepository(read).FindByIdAsync(running.Id))!;
+        Assert.True(stored.Suspended);
+        Assert.True(stored.SuspensionSent);
+        ProviderCommand command = Assert.Single(await CommandsOfAsync(running.Id));
+        Assert.Equal($"function-suspend-{running.Id}-{stored.SuspensionOperation.PendingId}", command.Key);
+        Assert.Equal(ProviderCommandKinds.FunctionSuspend, command.Kind);
+        string lane = await read.Database
+            .SqlQuery<string>($"SELECT lane AS \"Value\" FROM core.provider_commands WHERE resource_id = {running.Id}")
+            .SingleAsync();
+        Assert.Equal("function", lane);
+        Assert.False((await new FunctionRepository(read).FindByIdAsync(deleted.Id))!.Suspended);
     }
 }

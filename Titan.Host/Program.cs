@@ -148,6 +148,7 @@ builder.Services.AddScoped<NetworkDeletion>();
 builder.Services.AddScoped<NetworkRoutes>();
 builder.Services.AddScoped<TenantActivation>();
 builder.Services.AddScoped<NetNetworkSvc.DefaultNetwork>();
+builder.Services.AddScoped<Titan.Application.Services.Compute.Function.TenantFunctionSuspension>();
 builder.Services.AddScoped<InvoiceWalletPayment>();
 builder.Services.AddScoped<WalletMutationApply>();
 builder.Services.AddScoped<TopUpCredit>();
@@ -238,7 +239,7 @@ builder.Services.AddSingleton<ILegalDocumentCatalog, LegalDocumentCatalog>();
 // every authenticated request, so a missing line here fails every signed-in call, not just one route.
 builder.Services.AddScoped<PlatTenantCmd.BootstrapTenantCommandHandler>();
 builder.Services.AddScoped<BillActivationCmd.ApproveDeclaredAccountCommandHandler>();
-builder.Services.AddScoped<PlatTenantCmd.UpdateTenantStatusCommandHandler>();
+builder.Services.AddScoped<BillActivationCmd.UpdateTenantStatusCommandHandler>();
 builder.Services.AddScoped<PlatTenantCmd.UpdateTenantQuotaCommandHandler>();
 builder.Services.AddScoped<PlatTenantCmd.UpdateTenantDebtCeilingCommandHandler>();
 builder.Services.AddScoped<PlatLegalCmd.RecordAcceptanceCommandHandler>();
@@ -307,6 +308,7 @@ builder.Services.AddScoped<FunctionCmd.UploadFunctionVersionCommandHandler>();
 builder.Services.AddScoped<FunctionCmd.DeployFunctionCommandHandler>();
 builder.Services.AddScoped<FunctionCmd.DeleteFunctionCommandHandler>();
 builder.Services.AddScoped<FunctionCmd.EndFunctionRequestCommandHandler>();
+builder.Services.AddScoped<Titan.Application.Queries.Compute.Function.GetFunctionLogsQueryHandler>();
 builder.Services.AddScoped<FunctionCmd.ObserveFunctionCommandHandler>();
 builder.Services.AddScoped<FunctionCmd.CleanFunctionCodeCommandHandler>();
 builder.Services.AddScoped<FunctionQry.ListFunctionsQueryHandler>();
@@ -359,7 +361,8 @@ builder.Services.AddScoped<IScheduledJob, UsageRecordRetention>();
 builder.Services.AddOptions<WalletSweeperOptions>().BindConfiguration(WalletSweeperOptions.SectionName);
 builder.Services.AddScoped<IWalletSweeps, PostgresWalletSweeps>();
 builder.Services.AddScoped<IScheduledJob, WalletMutationSweeper>();
-// The worker's reconcilers poll GET /internal/reconcile/*; each poll feeds this heartbeat, read by /healthz/reconcilers.
+// The workers' reconcilers poll GET /internal/reconcile/*; each poll feeds this heartbeat, which /healthz/reconcilers reads
+// for the Incus kinds (ReconcilerHeartbeat.FunctionKinds are recorded, not counted).
 builder.Services.AddOptions<ReconcilerLivenessOptions>().BindConfiguration(ReconcilerLivenessOptions.SectionName);
 builder.Services.AddOptions<RequestStuckOptions>().BindConfiguration(RequestStuckOptions.SectionName);
 builder.Services.AddScoped<ReconcilerHeartbeat>();
@@ -452,6 +455,16 @@ builder.Services.AddOptions<Titan.Application.Options.FunctionSecretsOptions>()
 builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<Titan.Application.Options.FunctionSecretsOptions>,
     Titan.Application.Options.FunctionSecretsValidation>();
 builder.Services.AddSingleton<IFunctionSecretCipher, Titan.Infrastructure.FunctionSecrets.AesGcmFunctionSecretCipher>();
+// The function cluster's log store (titan-ops features/ovc-function/design.md#function-logs), required and checked at start
+// only while a function cluster is configured, as the sections above. A read waits ten seconds at most.
+builder.Services.AddOptions<Titan.Application.Options.FunctionLogsOptions>()
+    .BindConfiguration(Titan.Application.Options.FunctionLogsOptions.SectionName)
+    .ValidateOnStart();
+builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<Titan.Application.Options.FunctionLogsOptions>,
+    Titan.Application.Options.FunctionLogsValidation>();
+builder.Services.AddSingleton<IFunctionLogStore, Titan.Infrastructure.FunctionLogs.VictoriaLogsFunctionLogStore>();
+builder.Services.AddHttpClient(Titan.Infrastructure.FunctionLogs.VictoriaLogsFunctionLogStore.Client,
+    client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddSingleton<IFunctionCodeInspector, Titan.Infrastructure.FunctionCode.ZipFunctionCodeInspector>();
 builder.Services.AddSingleton<IFunctionCodeStore, Titan.Infrastructure.FunctionCode.S3FunctionCodeStore>();
 builder.Services.AddSingleton<IFunctionImageRegistry, Titan.Infrastructure.FunctionCode.RegistryFunctionImageRegistry>();

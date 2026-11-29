@@ -30,6 +30,14 @@ public class FunctionRepository(TitanDbContext db) : IFunctionRepository
             .OrderByDescending(f => f.CreatedAt)
             .ToListAsync(ct);
 
+    // !Function.IsDeleted, as ListByTenantAsync; locked in id order, as every other lock of several rows.
+    public async Task<List<Function>> LockByTenantAsync(Guid tenantId, CancellationToken ct = default)
+    {
+        await db.LockRowAsync(
+            $"SELECT id FROM core.functions WHERE tenant_id = {tenantId} AND status <> 'Deleted' ORDER BY id FOR UPDATE", ct);
+        return await WithVersions().Where(f => f.TenantId == tenantId && f.Status != FunctionStatus.Deleted).ToListAsync(ct);
+    }
+
     // Function.OccupiesQuota
     public async Task<int> CountActiveByTenantAsync(Guid tenantId, CancellationToken ct = default) =>
         await db.Functions.CountAsync(f => f.TenantId == tenantId && f.Status != FunctionStatus.Deleted, ct);

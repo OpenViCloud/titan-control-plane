@@ -1,5 +1,6 @@
 using Titan.Application.Commands.Billing.TenantActivation.Contracts;
 using Titan.Application.Services.Billing;
+using Titan.Application.Services.Compute.Function;
 using Titan.Application.Services.Networking.Network;
 using Titan.Domain.Aggregates.Tenant;
 using Titan.Domain.Exceptions;
@@ -10,13 +11,14 @@ using TenantAggregate = Titan.Domain.Aggregates.Tenant.Tenant;
 namespace Titan.Application.Commands.Billing.TenantActivation;
 
 /// The platform admin's Active: a pending, rejected or suspended tenant becomes Active, with its wallet
-/// (titan-ops architecture/tenancy-and-admin.md#approval-is-activation). In Billing, not Platform: it opens the wallet, and
+/// (titan-ops architecture/tenancy-and-admin.md#approval-is-activation), and its functions are asked a resume. In Billing, not Platform: it opens the wallet, and
 /// Platform reading Billing would be a module cycle.
 public class ActivateTenantCommandHandler(
     ITenantRepository tenants,
     IWalletRepository wallets,
     ActivationService activation,
-    DefaultNetwork defaultNetwork)
+    DefaultNetwork defaultNetwork,
+    TenantFunctionSuspension functions)
 {
     public async Task HandleAsync(ActivateTenantCommand command, CancellationToken ct = default)
     {
@@ -34,7 +36,10 @@ public class ActivateTenantCommandHandler(
         // A tenant coming back from Suspended or Rejected that ever had a network gets none
         // (titan-ops features/network/design.md#default-network).
         await defaultNetwork.GiveIfNeverHadOneAsync(tenant, ct);
-        // The wallet repository's save: the wallet, the network and its command share its DbContext.
+        // A suspended tenant's functions back on the public gateway with their schedules
+        // (titan-ops architecture/tenancy-and-admin.md#tenant-isolation); a tenant never suspended has nothing to resume.
+        await functions.ResumeAsync(tenant.Id, ct);
+        // The wallet repository's save: the wallet, the network, the functions and their commands share its DbContext.
         await wallets.SaveChangesAsync(ct);
     }
 }

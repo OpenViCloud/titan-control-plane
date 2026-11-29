@@ -38,6 +38,9 @@ public class FunctionUploadHostTests(FunctionUploadHostTests.FunctionHostFactory
         ["FunctionCode:SecretAccessKey"] = "secret",
         ["FunctionRegistry:PushUrl"] = "http://registry.function.test:5100",
         ["FunctionRegistry:PullHost"] = "localhost:5100",
+        ["FunctionLogs:Url"] = "http://logs.function.test:9428",
+        ["FunctionLogs:Username"] = "titan",
+        ["FunctionLogs:Password"] = "logs-password",
         ["FunctionSecrets:ActiveKeyId"] = "test",
         ["FunctionSecrets:Keys:test"] = Convert.ToBase64String(new byte[32]),
     };

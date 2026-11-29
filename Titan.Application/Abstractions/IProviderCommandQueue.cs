@@ -108,4 +108,8 @@ public interface IProviderCommandQueue
     // (titan-ops features/ovc-function/design.md#function-lifecycle).
     Task EnqueueFunctionDeployAsync(FunctionAggregate function, FunctionVersion version, Guid requestId, CancellationToken ct = default);
     Task EnqueueFunctionDeleteAsync(FunctionAggregate function, Guid requestId, CancellationToken ct = default);
+
+    // One command per suspend or resume request of a function (which one is Function.SuspensionSent), on its function
+    // cluster (titan-ops features/ovc-function/design.md#function-lifecycle).
+    Task EnqueueFunctionSuspensionAsync(FunctionAggregate function, Guid requestId, CancellationToken ct = default);
 }

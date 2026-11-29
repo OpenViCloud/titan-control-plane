@@ -109,6 +109,8 @@ public class IntentRepeatDeclarationTests
         // ── function ──
         [typeof(DeployFunctionCommandHandler)] =
             new RepeatCheck(typeof(FunctionServiceTests), nameof(FunctionServiceTests.Deploy_Repeated_WhileItWaits_KeepsTheSameRequest_AndSendsNothingMore)),
+        [typeof(EndFunctionRequestCommandHandler)] =
+            new RepeatCheck(typeof(TenantFunctionSuspensionTests), nameof(TenantFunctionSuspensionTests.ADeploysReport_Repeated_AsksTheHeldSuspendOnce)),
         [typeof(DeleteFunctionCommandHandler)] =
             new RepeatCheck(typeof(FunctionServiceTests), nameof(FunctionServiceTests.Delete_Repeated_OrOfADeletedOne_SendsNothing)),
 

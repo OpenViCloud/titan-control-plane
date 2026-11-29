@@ -5,6 +5,7 @@ using Titan.Application.Abstractions;
 using Titan.Application.Commands.Billing.TenantActivation;
 using Titan.Application.Commands.Platform.Tenant;
 using Titan.Application.Options;
+using Titan.Application.Services.Compute.Function;
 using Titan.Application.Services.Networking.Network;
 using Titan.Domain.Aggregates.ClusterIpv6Route;
 using Titan.Domain.Aggregates.Wallet;
@@ -46,9 +47,11 @@ public class UpdateTenantStatusEndpointTests
     private UpdateTenantStatusEndpoint Endpoint(Guid tenantId) =>
         Factory.Create<UpdateTenantStatusEndpoint>(
             ctx => ctx.Request.RouteValues["tenantId"] = tenantId.ToString(),
-            new UpdateTenantStatusCommandHandler(_tenantRepo.Object),
+            new UpdateTenantStatusCommandHandler(_tenantRepo.Object, NoFunctions()),
             new ActivateTenantCommandHandler(_tenantRepo.Object, _walletRepo.Object,
-                new TenantActivation(_walletRepo.Object), NoDefaultNetwork()));
+                new TenantActivation(_walletRepo.Object), NoDefaultNetwork(), NoFunctions()));
+
+    private static TenantFunctionSuspension NoFunctions() => new(new FakeFunctionRepository(), Mock.Of<IProviderCommandQueue>());
 
     private Tenant Known(Tenant tenant)
     {

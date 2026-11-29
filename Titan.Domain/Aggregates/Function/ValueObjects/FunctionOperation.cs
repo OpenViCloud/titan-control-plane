@@ -20,7 +20,9 @@ public sealed record FunctionOperation : ValueObject
 
     private FunctionOperation() { }
 
-    public static FunctionOperation None { get; } = new();
+    /// A new one each time: a function holds two (its deploy or delete, and its suspension), and EF Core cannot save one
+    /// object as two owned values.
+    public static FunctionOperation None => new();
 
     /// An operation is asked. The last failure stays until an operation ends Done. An empty id would match no report and
     /// could never end it.

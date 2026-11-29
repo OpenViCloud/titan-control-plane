@@ -84,7 +84,7 @@ public class InternalTokenCallbackTests
                 ctx.Request.RouteValues["requestId"] = Guid.NewGuid().ToString();
                 SetToken(ctx, token);
             },
-            new EndFunctionRequestCommandHandler(StrictFunctions()), ConfigWithToken());
+            new EndFunctionRequestCommandHandler(StrictFunctions(), StrictCommands()), ConfigWithToken());
 
         await ep.HandleAsync(new EndFunctionRequestBody("Done", ExternalId: "fn-x"), CancellationToken.None);
 

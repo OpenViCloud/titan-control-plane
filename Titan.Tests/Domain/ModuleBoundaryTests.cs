@@ -329,7 +329,9 @@ public class ModuleBoundaryTests
         [("Billing", "Catalog")] =
             "The three meters rate usage at the offering's price (docs/architecture/money-and-wallet.md#price-belongs-to-offering: price belongs to the offering).",
         [("Billing", "Compute")] =
-            "The three meters read what is currently running (Vm, Volume, snapshots) to emit usage records.",
+            "The three meters read what is currently running (Vm, Volume, snapshots) to emit usage records. "
+            + "UpdateTenantStatusCommandHandler and ActivateTenantCommandHandler ask a suspend or a resume of the tenant's functions "
+            + "in the save that changes the tenant (TenantFunctionSuspension, titan-ops architecture/tenancy-and-admin.md#tenant-isolation).",
         [("Billing", "Networking")] =
             "ApproveDeclaredAccountCommandHandler and ActivateTenantCommandHandler call DefaultNetwork after activation, "
             + "before their one save, so a tenant that never had a network gets one with its wallet in the same commit "
@@ -339,7 +341,9 @@ public class ModuleBoundaryTests
             + "(docs/architecture/money-and-wallet.md#postpaid-no-brake DEBT-6); SettleInvoiceFromWalletCommandHandler "
             + "writes an admin audit entry when an admin spends a tenant's wallet (docs/architecture/tenancy-and-admin.md#admin-audit); "
             + "ApproveDeclaredAccountCommandHandler and ActivateTenantCommandHandler make a tenant Active with its wallet in one save "
-            + "(docs/architecture/tenancy-and-admin.md#approval-is-activation): Platform cannot, Billing already reads Platform.",
+            + "(docs/architecture/tenancy-and-admin.md#approval-is-activation): Platform cannot, Billing already reads Platform. "
+            + "UpdateTenantStatusCommandHandler suspends a tenant beside them: it also reaches the tenant's functions, and Platform "
+            + "reading Compute would be a cycle.",
         [("Catalog", "Platform")] =
             "UpdateVmOfferingPriceCommandHandler writes an admin audit entry when a price changes "
             + "(docs/architecture/money-and-wallet.md#price-belongs-to-offering). CQRS-5 moved it out of VmOfferingService; the edge and its reason did not change.",

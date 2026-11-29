@@ -1,7 +1,6 @@
 using FastEndpoints;
 using Titan.Application.Commands.Billing.TenantActivation;
 using Titan.Application.Commands.Billing.TenantActivation.Contracts;
-using Titan.Application.Commands.Platform.Tenant;
 using Titan.Application.Commands.Platform.Tenant.Contracts;
 using Titan.Domain.Aggregates.Tenant;
 

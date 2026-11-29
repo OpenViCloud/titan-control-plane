@@ -376,6 +376,18 @@ namespace Titan.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<bool>("Suspended")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("suspended");
+
+                    b.Property<bool>("SuspensionSent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("suspension_sent");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -1130,7 +1142,7 @@ namespace Titan.Infrastructure.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("lane")
-                        .HasComputedColumnSql("CASE WHEN kind IN ('vm.backup', 'volume.backup') THEN 'backup' WHEN kind IN ('function.deploy', 'function.delete') THEN 'function' ELSE 'command' END", true);
+                        .HasComputedColumnSql("CASE WHEN kind IN ('vm.backup', 'volume.backup') THEN 'backup' WHEN kind IN ('function.deploy', 'function.delete', 'function.suspend', 'function.resume') THEN 'function' ELSE 'command' END", true);
 
                     b.Property<string>("LastError")
                         .HasColumnType("text")
@@ -2446,7 +2458,43 @@ namespace Titan.Infrastructure.Migrations
                                 .HasForeignKey("FunctionId");
                         });
 
+                    b.OwnsOne("Titan.Domain.Aggregates.Function.FunctionOperation", "SuspensionOperation", b1 =>
+                        {
+                            b1.Property<Guid>("FunctionId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<DateTimeOffset?>("AskedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("suspension_request_asked_at");
+
+                            b1.Property<DateTimeOffset?>("FailedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("suspension_failed_at");
+
+                            b1.Property<string>("FailureDetail")
+                                .HasColumnType("text")
+                                .HasColumnName("suspension_failure_detail");
+
+                            b1.Property<string>("FailureReason")
+                                .HasColumnType("text")
+                                .HasColumnName("suspension_failure_reason");
+
+                            b1.Property<Guid?>("PendingId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("suspension_request_id");
+
+                            b1.HasKey("FunctionId");
+
+                            b1.ToTable("functions", "core");
+
+                            b1.WithOwner()
+                                .HasForeignKey("FunctionId");
+                        });
+
                     b.Navigation("Operation")
+                        .IsRequired();
+
+                    b.Navigation("SuspensionOperation")
                         .IsRequired();
                 });
 

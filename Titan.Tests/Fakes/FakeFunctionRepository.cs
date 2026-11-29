@@ -26,6 +26,15 @@ public class FakeFunctionRepository(params Function[] seed) : IFunctionRepositor
     public Task<List<Function>> ListByTenantAsync(Guid tenantId, CancellationToken ct = default) =>
         Task.FromResult(Rows.Where(f => f.TenantId == tenantId && !f.IsDeleted).OrderByDescending(f => f.CreatedAt).ToList());
 
+    /// The tenants whose functions the locked list was asked for, in order.
+    public List<Guid> LockedTenants { get; } = [];
+
+    public Task<List<Function>> LockByTenantAsync(Guid tenantId, CancellationToken ct = default)
+    {
+        LockedTenants.Add(tenantId);
+        return Task.FromResult(Rows.Where(f => f.TenantId == tenantId && !f.IsDeleted).ToList());
+    }
+
     public Task<int> CountActiveByTenantAsync(Guid tenantId, CancellationToken ct = default) =>
         Task.FromResult(Rows.Count(f => f.TenantId == tenantId && f.OccupiesQuota));
 

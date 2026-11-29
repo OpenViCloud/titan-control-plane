@@ -365,10 +365,24 @@ public class ProviderCommandQueue(IProviderCommandRepository repository, TimePro
             function.TenantId, resourceId: function.Id,
             new { functionId = function.Id, requestId, tenantId = function.TenantId }, ct);
 
+    // A suspend when the function's last suspension sent is one, else a resume; the worker reads the ids alone and finds the
+    // function's objects by them (OpenViCloud/titan-function-worker:resource/function/suspend.go).
+    public Task EnqueueFunctionSuspensionAsync(FunctionAggregate function, Guid requestId, CancellationToken ct = default)
+    {
+        bool suspend = function.SuspensionSent;
+        string key = suspend ? FunctionSuspendKey(function.Id, requestId) : FunctionResumeKey(function.Id, requestId);
+        string kind = suspend ? ProviderCommandKinds.FunctionSuspend : ProviderCommandKinds.FunctionResume;
+        return EnqueueAsync(key, kind, function.ClusterId, function.TenantId, resourceId: function.Id,
+            new { functionId = function.Id, requestId, tenantId = function.TenantId }, ct);
+    }
+
     // `function-{deploy,delete}-{functionId}-{requestId}`: the stuck-request query rebuilds them from the function's waiting
-    // request (titan-ops architecture/resource-lifecycle.md#lost-and-stale).
+    // request (titan-ops architecture/resource-lifecycle.md#lost-and-stale). A suspend or resume is not in that query: it
+    // waits on no status (titan-ops features/ovc-function/design.md#debts).
     internal static string FunctionDeployKey(Guid functionId, Guid requestId) => $"function-deploy-{functionId}-{requestId}";
     internal static string FunctionDeleteKey(Guid functionId, Guid requestId) => $"function-delete-{functionId}-{requestId}";
+    internal static string FunctionSuspendKey(Guid functionId, Guid requestId) => $"function-suspend-{functionId}-{requestId}";
+    internal static string FunctionResumeKey(Guid functionId, Guid requestId) => $"function-resume-{functionId}-{requestId}";
 
     // Kubernetes quantity of CPU in millicores.
     private static string Millicores(int millicores) => $"{millicores}m";

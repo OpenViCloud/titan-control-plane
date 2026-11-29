@@ -4,6 +4,7 @@ using Titan.Application.Abstractions;
 using Titan.Application.Commands.Billing.TenantActivation.Contracts;
 using Titan.Application.Commands.Platform.Tenant.Contracts;
 using Titan.Application.Options;
+using Titan.Application.Services.Compute.Function;
 using Titan.Application.Services.Networking.Network;
 using ActivationCmd = Titan.Application.Commands.Billing.TenantActivation;
 using TenantCmd = Titan.Application.Commands.Platform.Tenant;
@@ -45,6 +46,9 @@ public class TenantServiceTests
         Mock.Of<INetworkRepository>(), new NetworkRoutes(Mock.Of<IClusterIpv6RouteRepository>()), new ClusterOptions(),
         Mock.Of<IProviderCommandQueue>(), Mock.Of<IActivityRecorder>(), NullLogger<DefaultNetwork>.Instance);
 
+    // A tenant of no function: this file is about the tenant, not its functions (TenantFunctionSuspensionTests).
+    private static TenantFunctionSuspension NoFunctions() => new(new FakeFunctionRepository(), Mock.Of<IProviderCommandQueue>());
+
     private sealed class TenantFacade(ITenantRepository repo, IWalletRepository wallets)
     {
         public Task BootstrapAsync(string keycloakUserId, string username, CancellationToken ct = default)
@@ -56,12 +60,12 @@ public class TenantServiceTests
                 .HandleAsync(new ApproveDeclaredAccountCommand(tenantId), ct);
 
         public Task ActivateAsync(Guid tenantId, CancellationToken ct = default)
-            => new ActivationCmd.ActivateTenantCommandHandler(repo, wallets, new TenantActivation(wallets), NoDefaultNetwork())
+            => new ActivationCmd.ActivateTenantCommandHandler(repo, wallets, new TenantActivation(wallets), NoDefaultNetwork(), NoFunctions())
                 .HandleAsync(new ActivateTenantCommand(tenantId), ct);
 
         public Task UpdateStatusAsync(Guid tenantId, string status, CancellationToken ct = default)
-            => new TenantCmd.UpdateTenantStatusCommandHandler(repo)
-                .HandleAsync(new UpdateTenantStatusCommand(tenantId, TenantCmd.UpdateTenantStatusCommandHandler.ParseTarget(status)), ct);
+            => new ActivationCmd.UpdateTenantStatusCommandHandler(repo, NoFunctions())
+                .HandleAsync(new UpdateTenantStatusCommand(tenantId, ActivationCmd.UpdateTenantStatusCommandHandler.ParseTarget(status)), ct);
 
         // An admin client that sends only the two caps it always sent: the other seven arrive absent.
         public Task UpdateQuotaAsync(Guid tenantId, int maxVms, int maxNetworks, CancellationToken ct = default)

@@ -4,6 +4,7 @@ using Titan.Application.Abstractions;
 using Titan.Application.Commands.Billing.TenantActivation;
 using Titan.Application.Commands.Billing.TenantActivation.Contracts;
 using Titan.Application.Options;
+using Titan.Application.Services.Compute.Function;
 using Titan.Application.Services.Networking.Network;
 using Titan.Domain.Aggregates.ClusterIpv6Route;
 using Titan.Domain.Aggregates.Network;
@@ -51,6 +52,8 @@ public class TenantActivationDefaultNetworkTests
 
     private DefaultNetwork Service(ClusterOptions clusters) => new(
         _networks.Object, new NetworkRoutes(_routes.Object), clusters, _commands.Object, _activity, NullLogger<DefaultNetwork>.Instance);
+
+    private static TenantFunctionSuspension NoFunctions() => new(new FakeFunctionRepository(), Mock.Of<IProviderCommandQueue>());
 
     private void NeverHadOne(Guid tenantId) =>
         _networks.Setup(n => n.HasEverHadOneAsync(tenantId, It.IsAny<CancellationToken>())).ReturnsAsync(false);
@@ -104,7 +107,7 @@ public class TenantActivationDefaultNetworkTests
         _walletRepo.Setup(w => w.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .Callback(() => saveOrder.Add("wallet.save")).Returns(Task.CompletedTask);
         var handler = new ActivateTenantCommandHandler(_tenantRepo.Object, _walletRepo.Object,
-            new TenantActivation(_walletRepo.Object), Service(WithIpv6));
+            new TenantActivation(_walletRepo.Object), Service(WithIpv6), NoFunctions());
 
         await handler.HandleAsync(new ActivateTenantCommand(tenant.Id));
 
@@ -120,7 +123,7 @@ public class TenantActivationDefaultNetworkTests
         tenant.Approve();
         Known(tenant);
         var handler = new ActivateTenantCommandHandler(_tenantRepo.Object, _walletRepo.Object,
-            new TenantActivation(_walletRepo.Object), Service(WithIpv6));
+            new TenantActivation(_walletRepo.Object), Service(WithIpv6), NoFunctions());
 
         await handler.HandleAsync(new ActivateTenantCommand(tenant.Id));
 
@@ -138,7 +141,7 @@ public class TenantActivationDefaultNetworkTests
         Known(tenant);
         _networks.Setup(n => n.HasEverHadOneAsync(tenant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(true);
         var handler = new ActivateTenantCommandHandler(_tenantRepo.Object, _walletRepo.Object,
-            new TenantActivation(_walletRepo.Object), Service(WithIpv6));
+            new TenantActivation(_walletRepo.Object), Service(WithIpv6), NoFunctions());
 
         await handler.HandleAsync(new ActivateTenantCommand(tenant.Id));
 

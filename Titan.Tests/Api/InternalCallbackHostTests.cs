@@ -3,7 +3,9 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Titan.Domain.Aggregates.Function;
 using Titan.Domain.Aggregates.FunctionRuntime;
+using Titan.Domain.Aggregates.FunctionSecret;
 using Titan.Domain.Aggregates.LoadBalancer;
 using Titan.Domain.Aggregates.Network;
 using Titan.Domain.Aggregates.Vm;
@@ -1050,6 +1052,72 @@ public class InternalCallbackHostTests(InternalCallbackHostTests.CallbackHostFac
     // What the control plane's environment sets on dev and prd, one cluster for the template routes, which refuse a
     // cluster the configuration does not name, and one function cluster for the runtime routes. A cluster needs Titan's
     // TLS identity to start.
+    // ---------- a function (titan-ops features/ovc-function/design.md#function-lifecycle) ----------
+
+    private async Task<Function> StoredAsync(Function function, params FunctionSecret[] secrets)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        TitanDbContext db = scope.ServiceProvider.GetRequiredService<TitanDbContext>();
+        db.FunctionSecrets.AddRange(secrets);
+        db.Functions.Add(function);
+        await db.SaveChangesAsync();
+        return function;
+    }
+
+    private async Task<Function> ReloadFunctionAsync(Guid functionId)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        TitanDbContext db = scope.ServiceProvider.GetRequiredService<TitanDbContext>();
+        return await db.Functions.AsNoTracking().Include(f => f.Versions).SingleAsync(f => f.Id == functionId);
+    }
+
+    // The body the function worker sends for a suspend (OpenViCloud/titan-function-worker:resource/function/report.go):
+    // no externalId, on the route of every request of the function.
+    [Fact]
+    public async Task ASuspendDone_InTheWorkersJson_EndsTheSuspension_AndAnswers204()
+    {
+        Function function = TestFunctions.AFunction(clusterId: FunctionCluster, name: $"fn-{Guid.NewGuid():N}"[..12]);
+        function.Running();
+        Guid suspend = function.Suspend()!.Value;
+        await StoredAsync(function);
+
+        HttpResponseMessage response = await PatchAsync($"/internal/functions/{function.Id}/requests/{suspend}", """{"outcome":"Done"}""");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Function stored = await ReloadFunctionAsync(function.Id);
+        Assert.Null(stored.SuspensionOperation.PendingId);
+        Assert.True(stored.SuspensionSent);
+        Assert.Equal(FunctionStatus.Active, stored.Status);
+    }
+
+    // The worker's read of a version's secret values, as it sends it (OpenViCloud/titan-function-worker:resource/function/deploy.go):
+    // the X-Internal-Token header, a GET with no body, the values under their variables' names.
+    [Fact]
+    public async Task TheSecretValuesOfAVersion_AsTheWorkerReadsThem_AreTheValuesTheCipherKept_AndWithoutTheTokenAre401()
+    {
+        Function function = TestFunctions.AFunction(clusterId: FunctionCluster, name: $"fn-{Guid.NewGuid():N}"[..12]);
+        FunctionSecret secret;
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            var cipher = scope.ServiceProvider.GetRequiredService<Titan.Application.Abstractions.IFunctionSecretCipher>();
+            secret = FunctionSecret.Create(function.TenantId, "DB", cipher.Encrypt(function.TenantId, "DB", 1, "s3cr3t-value"), "kc-user");
+        }
+        FunctionVersion version = function.AddVersion(TestFunctions.Spec(function,
+            secretRefs: [FunctionSecretRef.Of("DB_PASSWORD", secret.Id, "DB", 1)]));
+        await StoredAsync(function, secret);
+        string path = $"/internal/functions/{function.Id}/versions/{version.Id}/secret-values";
+
+        var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add("X-Internal-Token", InternalToken);
+        HttpResponseMessage response = await factory.CreateClient().SendAsync(request);
+        HttpResponseMessage withoutToken = await factory.CreateClient().GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("s3cr3t-value", body.RootElement.GetProperty("values").GetProperty("DB_PASSWORD").GetString());
+        Assert.Equal(HttpStatusCode.Unauthorized, withoutToken.StatusCode);
+    }
+
     public sealed class CallbackHostFactory() : RealHostFactory(
         new Dictionary<string, string?> { ["Internal:Token"] = InternalToken }, OneCluster());
 
@@ -1071,6 +1139,9 @@ public class InternalCallbackHostTests(InternalCallbackHostTests.CallbackHostFac
             ["FunctionCode:SecretAccessKey"] = "secret",
             ["FunctionRegistry:PushUrl"] = "http://registry.function.test:5100",
             ["FunctionRegistry:PullHost"] = "localhost:5100",
+            ["FunctionLogs:Url"] = "http://logs.function.test:9428",
+            ["FunctionLogs:Username"] = "titan",
+            ["FunctionLogs:Password"] = "logs-password",
             ["FunctionSecrets:ActiveKeyId"] = "test",
             ["FunctionSecrets:Keys:test"] = Convert.ToBase64String(new byte[32]),
             ["ProviderClientIdentity:CertificatePem"] = identity.CertificatePem,
