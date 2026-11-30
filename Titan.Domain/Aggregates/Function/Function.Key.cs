@@ -7,9 +7,9 @@ public partial class Function
     // ---- The key of the URL (titan-ops features/ovc-function/design.md#function-url): the function's, not a version's, so
     // a rollback does not bring back a key that leaked. A change reaches the cluster as a deploy of the running version
     // (a new revision, named by the generation), and is the function's only when that deploy ends Done: a key that was
-    // never confirmed is never believed set. What a give-up may leave on the cluster, a revision of that generation, is
-    // not reconciled (titan-ops features/ovc-function/design.md#debts): after a removal that gave up the key is still
-    // believed set while a revision without it may turn Ready.
+    // never confirmed is never believed set. What a give-up may leave on the cluster, a revision of that generation that
+    // turns Ready later, is caught by the reconciler: it compares the revision the Service serves with DesiredOnTheCluster,
+    // which carries the committed generation (titan-ops features/ovc-function/design.md#function-lifecycle).
 
     /// The generation names the revision (titan-ops features/ovc-function/design.md#function-url); 999 keeps its name
     /// within a Kubernetes name.

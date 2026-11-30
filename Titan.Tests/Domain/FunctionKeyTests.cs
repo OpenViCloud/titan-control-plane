@@ -126,6 +126,30 @@ public class FunctionKeyTests
         Assert.NotNull(next.OperationId);
     }
 
+    // What the reconciler compares the Service's served revision with: the generation the function holds, which a key
+    // change moves only when its deploy is done (a revision is named for it).
+    [Fact]
+    public void DesiredOnTheCluster_CarriesTheCommittedKeyGeneration_NotTheOneThatWaits_AndNotOneThatGaveUp()
+    {
+        Function function = ARunningFunction();
+        Guid version = function.RunningVersionId!.Value;
+        Assert.Equal(new FunctionDesired(version, "", false, 0), function.DesiredOnTheCluster());
+
+        function.SetKey(KeyA);
+        Assert.Null(function.DesiredOnTheCluster()); // the change waits: the cluster is on its way
+        Settle(function);
+        Assert.Equal(new FunctionDesired(version, "", false, 1), function.DesiredOnTheCluster());
+
+        function.RemoveKey();
+        Settle(function, done: false); // gave up: generation 2 is asked and never used
+        Assert.Equal(new FunctionDesired(version, "", false, 1), function.DesiredOnTheCluster());
+
+        function.RemoveKey();
+        Settle(function);
+        Assert.False(function.HasKey);
+        Assert.Equal(new FunctionDesired(version, "", false, 3), function.DesiredOnTheCluster()); // key-less, still named for its generation
+    }
+
     [Fact]
     public void SetKey_WhileItsOwnDeployWaits_IsARepeat_AndWhileAnotherWaits_IsInvalidStatus()
     {
