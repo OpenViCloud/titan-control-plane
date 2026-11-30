@@ -1111,6 +1111,55 @@ public class ProviderCommandQueueTests
         Assert.DoesNotContain("db-secret-name", Assert.Single(_repo.Rows).Payload);
     }
 
+    // The URL's key (titan-ops features/ovc-function/design.md#function-url): the generation and the SHA-256 the cluster is to
+    // hold, never the key; null for a function that never had one, which the worker reads as public.
+    [Fact]
+    public async Task FunctionDeploy_CarriesTheKeyTheClusterIsToHold_AsItsGenerationAndHash_NeverTheKey()
+    {
+        const string key = "ovcf_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk";
+        (Function function, FunctionVersion version) = AFunctionVersion();
+        function.Deploy(version.Id);
+        function.DeploySucceeded(function.Operation.PendingId!.Value, TestFunctions.ServiceOf(function));
+        function.SetKey(FunctionKeySecret.HashOf(key));
+
+        await Queue().EnqueueFunctionDeployAsync(function, version, function.Operation.PendingId!.Value);
+
+        string text = Assert.Single(_repo.Rows).Payload;
+        using JsonDocument payload = JsonDocument.Parse(text);
+        JsonElement sent = payload.RootElement.GetProperty("key");
+        Assert.Equal(["generation", "sha256"], sent.EnumerateObject().Select(f => f.Name).Order(StringComparer.Ordinal));
+        Assert.Equal((1, FunctionKeySecret.HashOf(key)), (sent.GetProperty("generation").GetInt32(), sent.GetProperty("sha256").GetString()));
+        Assert.DoesNotContain(key, text);
+    }
+
+    [Fact]
+    public async Task FunctionDeploy_OfAFunctionWhoseKeyIsBeingRemoved_CarriesTheNextGenerationWithAnEmptyHash()
+    {
+        (Function function, FunctionVersion version) = AFunctionVersion();
+        function.Deploy(version.Id);
+        function.DeploySucceeded(function.Operation.PendingId!.Value, TestFunctions.ServiceOf(function));
+        function.SetKey(FunctionKeySecret.HashOf("ovcf_" + new string('k', 43)));
+        function.DeploySucceeded(function.Operation.PendingId!.Value, TestFunctions.ServiceOf(function));
+        function.RemoveKey();
+
+        await Queue().EnqueueFunctionDeployAsync(function, version, function.Operation.PendingId!.Value);
+
+        using JsonDocument payload = JsonDocument.Parse(Assert.Single(_repo.Rows).Payload);
+        JsonElement sent = payload.RootElement.GetProperty("key");
+        Assert.Equal((2, ""), (sent.GetProperty("generation").GetInt32(), sent.GetProperty("sha256").GetString()));
+    }
+
+    [Fact]
+    public async Task FunctionDeploy_OfAFunctionThatNeverHadAKey_CarriesNone()
+    {
+        (Function function, FunctionVersion version) = AFunctionVersion();
+
+        await Queue().EnqueueFunctionDeployAsync(function, version, Guid.NewGuid());
+
+        using JsonDocument payload = JsonDocument.Parse(Assert.Single(_repo.Rows).Payload);
+        Assert.Equal(JsonValueKind.Null, payload.RootElement.GetProperty("key").ValueKind);
+    }
+
     // A version without configuration still carries the three fields, empty: the worker reads absent and empty alike.
     [Fact]
     public async Task FunctionDeploy_OfAVersionWithoutConfiguration_CarriesEmptyFields()
@@ -1485,7 +1534,7 @@ public class ProviderCommandQueueTests
         // OpenViCloud/titan-function-worker:resource/runtime/sync.go syncPayload.
         { ProviderCommandKinds.FunctionRuntimeSync, ["image", "name", "requestId", "runtimeId"] },
         // OpenViCloud/titan-function-worker:resource/function/deploy.go and delete.go.
-        { ProviderCommandKinds.FunctionDeploy, ["concurrency", "containerLimits", "cpu", "env", "functionId", "handler", "image", "maxInstances", "memoryMiB", "requestId", "schedule", "secrets", "tenantId", "tenantQuota", "timeoutSeconds", "versionId"] },
+        { ProviderCommandKinds.FunctionDeploy, ["concurrency", "containerLimits", "cpu", "env", "functionId", "handler", "image", "key", "maxInstances", "memoryMiB", "requestId", "schedule", "secrets", "tenantId", "tenantQuota", "timeoutSeconds", "versionId"] },
         { ProviderCommandKinds.FunctionDelete, ["functionId", "requestId", "tenantId"] },
         // OpenViCloud/titan-function-worker:resource/function/suspend.go suspensionPayload.
         { ProviderCommandKinds.FunctionSuspend, ["functionId", "requestId", "tenantId"] },

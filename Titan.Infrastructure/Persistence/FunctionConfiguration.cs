@@ -43,6 +43,16 @@ public class FunctionConfiguration : IEntityTypeConfiguration<Function>
             o.Property(x => x.FailedAt).HasColumnName("suspension_failed_at");
             o.Ignore(x => x.LastSeenStatus);
         });
+        // The key that locks the URL (titan-ops features/ovc-function/design.md#function-url): the generation and hash the
+        // cluster holds, the highest generation ever asked, and the change the waiting deploy carries.
+        builder.Property(f => f.KeyGeneration).HasColumnName("key_generation").HasDefaultValue(0);
+        builder.Property(f => f.KeyGenerationAsked).HasColumnName("key_generation_asked").HasDefaultValue(0);
+        builder.Property(f => f.KeySha256).HasColumnName("key_sha256").HasColumnType("text");
+        builder.Property(f => f.DeployingKeyGeneration).HasColumnName("deploying_key_generation");
+        builder.Property(f => f.DeployingKeySha256).HasColumnName("deploying_key_sha256").HasColumnType("text");
+        builder.Ignore(f => f.HasKey);
+        builder.Ignore(f => f.KeyVersion);
+        builder.Ignore(f => f.KeyForDeploy);
         builder.Property(f => f.RunningVersionId).HasColumnName("running_version_id");
         builder.Property(f => f.DeployingVersionId).HasColumnName("deploying_version_id");
         builder.Property(f => f.CreatedAt).HasColumnName("created_at");
@@ -72,6 +82,8 @@ public class FunctionVersionConfiguration : IEntityTypeConfiguration<FunctionVer
         builder.Property(v => v.RuntimeId).HasColumnName("runtime_id");
         builder.Property(v => v.RuntimeName).HasColumnName("runtime_name").HasColumnType("text").IsRequired();
         builder.Property(v => v.RuntimeImage).HasColumnName("runtime_image").HasColumnType("text").IsRequired();
+        // No store default, as is_listed: the migration backfills false for versions uploaded before.
+        builder.Property(v => v.RuntimeChecksKey).HasColumnName("runtime_checks_key").IsRequired();
         builder.Property(v => v.Handler).HasColumnName("handler").HasColumnType("text");
         builder.Property(v => v.MemoryMiB).HasColumnName("memory_mib");
         builder.Property(v => v.TimeoutSeconds).HasColumnName("timeout_seconds");

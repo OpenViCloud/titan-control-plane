@@ -36,6 +36,12 @@ public partial class Function
         {
             throw new BusinessException("INVALID_STATUS", "This version already runs.");
         }
+        if (HasKey && !version.RuntimeChecksKey)
+        {
+            // Deploying it would open a URL the customer locked (titan-ops features/ovc-function/design.md#function-url)
+            throw new BusinessException("FUNCTION_KEY_UNSUPPORTED",
+                $"The runtime '{version.RuntimeName}' of version {version.Number} does not check a key, and the function has one.");
+        }
         Guid operationId = Guid.NewGuid();
         Operation = Operation.Asked(operationId, DateTimeOffset.UtcNow, SeenAtRest());
         DeployingVersionId = version.Id;
@@ -61,6 +67,7 @@ public partial class Function
         RecordTheService(externalId);
         RunningVersionId = DeployingVersionId;
         DeployingVersionId = null;
+        KeepTheWaitingKey();
         Operation = Operation.Done();
         Status = FunctionStatus.Active;
         DiscardBeyondTheKept(DateTimeOffset.UtcNow);
@@ -80,6 +87,7 @@ public partial class Function
         RecordTheService(externalId);
         FunctionStatus resting = RestingStatus();
         DeployingVersionId = null;
+        DropTheWaitingKey();
         Operation = Operation.Failed(reason, detail, DateTimeOffset.UtcNow);
         Status = resting;
         DiscardBeyondTheKept(DateTimeOffset.UtcNow);

@@ -17,6 +17,9 @@ public class FunctionRuntime : IAggregateRoot
     public bool IsListed { get; private set; }
     /// The last day the language's own project supports this version; null when it names none (go).
     public DateOnly? SupportEndsOn { get; private set; }
+    /// The image's adapter answers `401` to a call without the URL's key (titan-ops features/ovc-function/design.md#function-url):
+    /// Python and Node.js from the image that has the check; Go never, its adapter is the customer's own `bootstrap`.
+    public bool ChecksKey { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
     private readonly List<FunctionRuntimeCluster> _clusters = [];
@@ -24,7 +27,7 @@ public class FunctionRuntime : IAggregateRoot
 
     private FunctionRuntime() { }
 
-    public static FunctionRuntime Create(string name, string image, string architecture, DateOnly? supportEndsOn)
+    public static FunctionRuntime Create(string name, string image, string architecture, DateOnly? supportEndsOn, bool checksKey = false)
     {
         // For tests: the catalog is seeded by migration, not made here. The worker checks the image's full form.
         if (string.IsNullOrWhiteSpace(image) || !image.Contains("@sha256:", StringComparison.Ordinal))
@@ -38,6 +41,7 @@ public class FunctionRuntime : IAggregateRoot
             Architecture = architecture,
             IsListed = true,
             SupportEndsOn = supportEndsOn,
+            ChecksKey = checksKey,
             CreatedAt = DateTimeOffset.UtcNow,
         };
     }

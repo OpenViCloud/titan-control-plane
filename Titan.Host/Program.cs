@@ -308,6 +308,8 @@ builder.Services.AddScoped<FunctionCmd.CreateFunctionCommandHandler>();
 builder.Services.AddScoped<FunctionCmd.UploadFunctionVersionCommandHandler>();
 builder.Services.AddScoped<FunctionCmd.DeployFunctionCommandHandler>();
 builder.Services.AddScoped<FunctionCmd.DeleteFunctionCommandHandler>();
+builder.Services.AddScoped<FunctionCmd.SetFunctionKeyCommandHandler>();
+builder.Services.AddScoped<FunctionCmd.RemoveFunctionKeyCommandHandler>();
 builder.Services.AddScoped<FunctionCmd.EndFunctionRequestCommandHandler>();
 builder.Services.AddScoped<Titan.Application.Queries.Compute.Function.GetFunctionLogsQueryHandler>();
 builder.Services.AddScoped<FunctionCmd.ObserveFunctionCommandHandler>();

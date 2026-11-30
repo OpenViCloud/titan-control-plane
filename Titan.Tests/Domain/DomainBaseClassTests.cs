@@ -19,6 +19,8 @@ public class DomainBaseClassTests
         ["VolumeAttachProviderIds"] = "result of Volume.Attach: the operation id and the provider ids the attach command carries",
         ["FunctionVersionSpec"] = "input of Function.AddVersion: what one upload made of a zip; the version it becomes is the child entity",
         ["FunctionDesired"] = "result of Function.DesiredOnTheCluster: what the reconciler compares the function cluster with",
+        ["FunctionKey"] = "input of a function.deploy and result of Function.KeyForDeploy: the generation and SHA-256 of the key the cluster is to hold",
+        ["FunctionKeyChange"] = "result of Function.SetKey and RemoveKey: the generation, the deploy to enqueue, and whether anything changed",
         ["FunctionSecretValue"] = "input of FunctionSecret.Create and AddVersion: what the cipher made of one value; the version it becomes is the child entity",
     };
 

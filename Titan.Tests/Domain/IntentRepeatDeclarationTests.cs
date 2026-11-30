@@ -111,6 +111,10 @@ public class IntentRepeatDeclarationTests
             new RepeatCheck(typeof(FunctionServiceTests), nameof(FunctionServiceTests.Deploy_Repeated_WhileItWaits_KeepsTheSameRequest_AndSendsNothingMore)),
         [typeof(EndFunctionRequestCommandHandler)] =
             new RepeatCheck(typeof(TenantFunctionSuspensionTests), nameof(TenantFunctionSuspensionTests.ADeploysReport_Repeated_AsksTheHeldSuspendOnce)),
+        [typeof(SetFunctionKeyCommandHandler)] =
+            new RepeatCheck(typeof(FunctionKeyServiceTests), nameof(FunctionKeyServiceTests.Set_AgainWithTheSameKey_OrWhileItsDeployWaits_AnswersTheSameGeneration_AndSendsNothingMore)),
+        [typeof(RemoveFunctionKeyCommandHandler)] =
+            new RepeatCheck(typeof(FunctionKeyServiceTests), nameof(FunctionKeyServiceTests.Remove_OnAKeyedFunction_EnqueuesTheDeployWithoutAKey_AndWithoutAKeyIsARepeat)),
         [typeof(DeleteFunctionCommandHandler)] =
             new RepeatCheck(typeof(FunctionServiceTests), nameof(FunctionServiceTests.Delete_Repeated_OrOfADeletedOne_SendsNothing)),
 

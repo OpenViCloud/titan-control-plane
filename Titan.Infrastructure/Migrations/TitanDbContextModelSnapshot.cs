@@ -353,6 +353,14 @@ namespace Titan.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<int?>("DeployingKeyGeneration")
+                        .HasColumnType("integer")
+                        .HasColumnName("deploying_key_generation");
+
+                    b.Property<string>("DeployingKeySha256")
+                        .HasColumnType("text")
+                        .HasColumnName("deploying_key_sha256");
+
                     b.Property<Guid?>("DeployingVersionId")
                         .HasColumnType("uuid")
                         .HasColumnName("deploying_version_id");
@@ -360,6 +368,22 @@ namespace Titan.Infrastructure.Migrations
                     b.Property<string>("ExternalId")
                         .HasColumnType("text")
                         .HasColumnName("external_id");
+
+                    b.Property<int>("KeyGeneration")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("key_generation");
+
+                    b.Property<int>("KeyGenerationAsked")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("key_generation_asked");
+
+                    b.Property<string>("KeySha256")
+                        .HasColumnType("text")
+                        .HasColumnName("key_sha256");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -464,6 +488,10 @@ namespace Titan.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("number");
 
+                    b.Property<bool>("RuntimeChecksKey")
+                        .HasColumnType("boolean")
+                        .HasColumnName("runtime_checks_key");
+
                     b.Property<Guid>("RuntimeId")
                         .HasColumnType("uuid")
                         .HasColumnName("runtime_id");
@@ -517,6 +545,10 @@ namespace Titan.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("architecture");
 
+                    b.Property<bool>("ChecksKey")
+                        .HasColumnType("boolean")
+                        .HasColumnName("checks_key");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -552,8 +584,9 @@ namespace Titan.Infrastructure.Migrations
                         {
                             Id = new Guid("f0de0000-0000-4000-8000-000000000001"),
                             Architecture = "amd64",
+                            ChecksKey = true,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            Image = "ghcr.io/openvicloud/titan-function-runtimes/python3.15@sha256:5479dbe0d05ec82ba2ba0e6995a95619b231019639a7bf9aeb393a19d61c5a0b",
+                            Image = "ghcr.io/openvicloud/titan-function-runtimes/python3.15@sha256:33dc05c56dd5e71c0985c21d2962b495efddac900b305d191270779c22efdf2c",
                             IsListed = true,
                             Name = "python3.15",
                             SupportEndsOn = new DateOnly(2031, 10, 31)
@@ -562,8 +595,9 @@ namespace Titan.Infrastructure.Migrations
                         {
                             Id = new Guid("f0de0000-0000-4000-8000-000000000002"),
                             Architecture = "amd64",
+                            ChecksKey = true,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            Image = "ghcr.io/openvicloud/titan-function-runtimes/nodejs26@sha256:9f06d060020e71de5e31fa6a8bfcd6b85cca5491282df2b28abeec4b1e386c3c",
+                            Image = "ghcr.io/openvicloud/titan-function-runtimes/nodejs26@sha256:6f057c773e61c586fea3c4968a93ff1e874e1608eb793c6b02d15241ea5c195b",
                             IsListed = true,
                             Name = "nodejs26",
                             SupportEndsOn = new DateOnly(2029, 4, 30)
@@ -572,6 +606,7 @@ namespace Titan.Infrastructure.Migrations
                         {
                             Id = new Guid("f0de0000-0000-4000-8000-000000000003"),
                             Architecture = "amd64",
+                            ChecksKey = false,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Image = "ghcr.io/openvicloud/titan-function-runtimes/go@sha256:f253fc8f929cefbfdf899cdf8804374c0eb78e23d650f552840ea9e334d116dd",
                             IsListed = true,
