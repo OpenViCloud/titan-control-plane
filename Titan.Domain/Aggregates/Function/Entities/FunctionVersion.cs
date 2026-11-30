@@ -15,6 +15,9 @@ public class FunctionVersion : IEntity
     public string RuntimeName { get; private set; } = default!;
     /// The GHCR image of the runtime, pinned by digest, as it was at the upload: the function image is built on its layers.
     public string RuntimeImage { get; private set; } = default!;
+    /// Whether the runtime, as it was at the upload, answers `401` to a call without the URL's key
+    /// (titan-ops features/ovc-function/design.md#function-url): Go does not, nor does a runtime before its adapters did.
+    public bool RuntimeChecksKey { get; private set; }
     /// "module.function" for Python and Node.js; null for Go, whose bootstrap registers its own handler.
     public string? Handler { get; private set; }
     public int MemoryMiB { get; private set; }
@@ -55,6 +58,7 @@ public class FunctionVersion : IEntity
         RuntimeId = spec.RuntimeId,
         RuntimeName = spec.RuntimeName,
         RuntimeImage = spec.RuntimeImage,
+        RuntimeChecksKey = spec.RuntimeChecksKey,
         Handler = spec.Handler,
         MemoryMiB = spec.MemoryMiB,
         TimeoutSeconds = spec.TimeoutSeconds,

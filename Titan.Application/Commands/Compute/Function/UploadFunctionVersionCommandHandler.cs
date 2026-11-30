@@ -85,7 +85,7 @@ public class UploadFunctionVersionCommandHandler(
         FunctionVersion version = locked.AddVersion(new FunctionVersionSpec(
             versionId, runtime.Id, runtime.Name, runtime.Image, handler, command.MemoryMiB, command.TimeoutSeconds,
             codeKey, layer.ZipSha256, layer.ZipBytes, layer.UnpackedBytes, layer.FileCount, digest, image,
-            command.Env, secretRefs, command.Schedule));
+            command.Env, secretRefs, command.Schedule, runtime.ChecksKey));
         await repo.SaveAsync(ct);
         return new UploadFunctionVersionCommandResult(version.Id);
     }

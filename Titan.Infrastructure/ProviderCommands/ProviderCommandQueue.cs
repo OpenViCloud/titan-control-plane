@@ -11,6 +11,7 @@ using VmOfferingAggregate = Titan.Domain.Aggregates.VmOffering.VmOffering;
 using VmTemplateAggregate = Titan.Domain.Aggregates.VmTemplate.VmTemplate;
 using FunctionAggregate = Titan.Domain.Aggregates.Function.Function;
 using FunctionRuntimeAggregate = Titan.Domain.Aggregates.FunctionRuntime.FunctionRuntime;
+using FunctionKey = Titan.Domain.Aggregates.Function.FunctionKey;
 using FunctionVersion = Titan.Domain.Aggregates.Function.FunctionVersion;
 using VolumeAggregate = Titan.Domain.Aggregates.Volume.Volume;
 using Titan.Domain.Repositories;
@@ -358,6 +359,10 @@ public class ProviderCommandQueue(IProviderCommandRepository repository, TimePro
                 env = version.Env,
                 secrets = version.SecretRefs.Select(r => new { envName = r.EnvName, secretId = r.SecretId, version = r.Version }),
                 schedule = version.Schedule ?? "",
+                // The URL's key as the cluster is to hold it (titan-ops features/ovc-function/design.md#function-url): its
+                // generation, which names the revision, and the SHA-256 of the key, empty when the key is removed. Never the
+                // key. null for a function that never had one.
+                key = function.KeyForDeploy is FunctionKey key ? new { generation = key.Generation, sha256 = key.Sha256 ?? "" } : null,
             }, ct);
 
     public Task EnqueueFunctionDeleteAsync(FunctionAggregate function, Guid requestId, CancellationToken ct = default) =>

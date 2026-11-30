@@ -360,6 +360,23 @@ public class FunctionServiceTests
         Assert.Equal(3, Assert.Single(version.SecretRefs).Version);
     }
 
+    // Whether the runtime checks the URL's key is copied into the version, as its image is: a later change of the catalog
+    // never changes a version (titan-ops features/ovc-function/design.md#function-url).
+    [Fact]
+    public async Task Upload_CopiesWhetherTheRuntimeChecksTheKey_IntoTheVersion()
+    {
+        FunctionRuntime checking = FunctionRuntime.Create("nodejs26", $"ghcr.io/openvicloud/titan-function-runtimes/nodejs26@sha256:{new string('b', 64)}",
+            "amd64", new DateOnly(2029, 4, 30), checksKey: true);
+        checking.SyncSucceededIn(FnDev, checking.SyncIn(FnDev));
+        _runtimes = new FakeFunctionRuntimeRepository(_python, checking);
+        Function function = Seed();
+
+        await Upload().HandleAsync(UploadOf(function, runtime: "python3.15"));
+        await Upload().HandleAsync(UploadOf(function, runtime: "nodejs26"));
+
+        Assert.Equal([false, true], function.Versions.OrderBy(v => v.Number).Select(v => v.RuntimeChecksKey));
+    }
+
     [Fact]
     public async Task Upload_ANumberedVersion_IsPinnedAsAsked()
     {

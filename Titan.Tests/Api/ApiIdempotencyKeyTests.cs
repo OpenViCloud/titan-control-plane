@@ -30,6 +30,7 @@ public class ApiIdempotencyKeyTests(OpenApiSpecTests.ApiFactory factory)
         "POST v1/tenant/api-tokens",
         "POST v1/tenant/load-balancers",
         "POST v1/tenant/functions",
+        "POST v1/tenant/functions/{functionId:guid}/key",
         "POST v1/tenant/functions/{functionId:guid}/versions",
         "POST v1/tenant/function-secrets",
         "POST v1/tenant/function-secrets/{name}/versions",

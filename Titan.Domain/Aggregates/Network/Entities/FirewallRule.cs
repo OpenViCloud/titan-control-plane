@@ -68,7 +68,7 @@ public partial class FirewallRule : IEntity
     private bool IsTransitionStatus => Status == FirewallRuleStatus.Creating || Status == FirewallRuleStatus.Deleting;
     public DateTimeOffset CreatedAt { get; private set; }
 
-    /// Deleted absorbs every later observation (titan-ops architecture/intent-and-observation.md#terminal-state-absorbs):
+    /// Deleted absorbs every later observation (titan-ops architecture/intent-and-observation.md#intent-versus-observation):
     /// a late observation must not bring back a rule Incus has already removed. Until then the rule is still listed
     /// under its network and still observed, and one whose delete is waiting is still in force on Incus;
     /// FirewallRuleRepository's list and reconciler queries write !IsDeleted in SQL

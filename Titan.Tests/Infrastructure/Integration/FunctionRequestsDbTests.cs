@@ -65,6 +65,45 @@ public class FunctionRequestsDbTests(PostgresFixture pg)
             (command.Kind, command.ClusterId, command.TenantId));
     }
 
+    // The key that locks the URL (titan-ops features/ovc-function/design.md#function-url) through the real schema: the
+    // waiting change survives a round trip, and the report of the deploy that carried it makes it the function's.
+    [Fact]
+    public async Task AKeyChange_RoundTripsWhileItWaits_AndIsTheFunctionsOnceItsDeployIsReported()
+    {
+        Function function = await StoredRunningFunctionAsync();
+        string hash = FunctionKeySecret.HashOf("ovcf_" + new string('k', 43));
+        await using (TitanDbContext db = pg.NewDbContext())
+        {
+            var handler = new SetFunctionKeyCommandHandler(new FunctionRepository(db), Callers.TenantMember(_tenant),
+                new ProviderCommandQueue(new ProviderCommandRepository(db), TimeProvider.System));
+            await handler.HandleAsync(new SetFunctionKeyCommand(function.Id, "ovcf_" + new string('k', 43)));
+        }
+
+        await using (TitanDbContext read = pg.NewDbContext())
+        {
+            Function waiting = await new FunctionRepository(read).FindByIdAsync(function.Id) ?? throw new InvalidOperationException("gone");
+            Assert.Equal((FunctionStatus.Deploying, 1, 1, false), (waiting.Status, waiting.DeployingKeyGeneration, waiting.KeyGenerationAsked, waiting.HasKey));
+            Assert.Equal(hash, waiting.DeployingKeySha256);
+            Assert.Equal(new FunctionKey(1, hash), waiting.KeyForDeploy);
+            ProviderCommand command = Assert.Single(await CommandsOfAsync(function.Id));
+            Assert.Contains(hash, command.Payload);
+            Assert.DoesNotContain("ovcf_", command.Payload);
+        }
+
+        await using (TitanDbContext db = pg.NewDbContext())
+        {
+            Function tracked = await new FunctionRepository(db).FindByIdForUpdateAsync(function.Id) ?? throw new InvalidOperationException("gone");
+            tracked.DeploySucceeded(tracked.Operation.PendingId!.Value, TestFunctions.ServiceOf(tracked));
+            await db.SaveChangesAsync();
+        }
+
+        await using TitanDbContext after = pg.NewDbContext();
+        Function done = await new FunctionRepository(after).FindByIdAsync(function.Id) ?? throw new InvalidOperationException("gone");
+        Assert.Equal((FunctionStatus.Active, 1, hash, true), (done.Status, done.KeyGeneration, done.KeySha256, done.HasKey));
+        Assert.Null(done.DeployingKeyGeneration);
+        Assert.Null(done.DeployingKeySha256);
+    }
+
     // A deploy whose command never reports, listed once it is older than the threshold, with its command row's status.
     [Fact]
     public async Task AStuckDeploy_IsListed_WithItsTenant_AndItsCommandRowsStatus()
