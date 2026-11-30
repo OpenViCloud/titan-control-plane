@@ -11,6 +11,7 @@ public static class UsageResourceTypeExtensions
         UsageResourceType.Compute => "COMPUTE",
         UsageResourceType.Disk => "DISK",
         UsageResourceType.Snapshot => "SNAPSHOT",
+        UsageResourceType.Function => "FUNCTION",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown UsageResourceType")
     };
 
@@ -19,6 +20,7 @@ public static class UsageResourceTypeExtensions
         "COMPUTE" => UsageResourceType.Compute,
         "DISK" => UsageResourceType.Disk,
         "SNAPSHOT" => UsageResourceType.Snapshot,
+        "FUNCTION" => UsageResourceType.Function,
         _ => throw new ArgumentException($"Unknown usage resource type token '{token}'", nameof(token))
     };
 }

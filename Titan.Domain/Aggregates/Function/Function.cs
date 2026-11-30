@@ -23,9 +23,11 @@ public partial class Function : IAggregateRoot
     /// Knative's containerConcurrency: one call at a time per instance.
     public const int ConcurrencyPerInstance = 1;
     public const int MaxInstancesPerTenant = 20;
+    /// The five sizes a function takes (titan-ops features/ovc-function/design.md#function-billing): the memory a customer
+    /// picks, and the key of the price in core.function_sizes. The CPU goes with it, one vCPU to the GiB.
+    public static readonly IReadOnlyList<int> MemorySizesMiB = [128, 256, 512, 1024, 2048];
     public const int MinMemoryMiB = 128;
     public const int MaxMemoryMiB = 2048;
-    public const int MemoryStepMiB = 128;
     public const int DefaultMemoryMiB = 128;
     public const int MinTimeoutSeconds = 1;
     public const int MaxTimeoutSeconds = 300;
@@ -37,7 +39,7 @@ public partial class Function : IAggregateRoot
     public const int TenantQuotaPods = MaxInstancesPerTenant;
     public const int TenantQuotaServices = MaxPerTenant;
     public const int TenantQuotaCronJobs = MaxPerTenant;
-    public const int DefaultCpuMillicores = DefaultMemoryMiB * 1000 / 1024;
+    public const int DefaultCpuMillicores = DefaultMemoryMiB * 1000 / 1024;  // = CpuMillicoresOf(DefaultMemoryMiB)
     public const int MaxCpuMillicores = MaxMemoryMiB * 1000 / 1024;
 
     public Guid Id { get; private set; }
@@ -128,9 +130,26 @@ public partial class Function : IAggregateRoot
     public static bool IsAName(string? name) =>
         name != null && name.Length > 0 && name.Length <= NameMaxLength && NameShape.IsMatch(name);
 
-    /// 128 to 2048 MiB in steps of 128 (titan-ops features/ovc-function/design.md#function-limits).
-    public static bool IsAMemorySize(int memoryMiB) =>
-        memoryMiB >= MinMemoryMiB && memoryMiB <= MaxMemoryMiB && memoryMiB % MemoryStepMiB == 0;
+    /// One of the five sizes (titan-ops features/ovc-function/design.md#function-billing). A version made before the sizes
+    /// may hold another number (a step of 128): it keeps running, and BilledSizeOf prices it.
+    public static bool IsAMemorySize(int memoryMiB) => MemorySizesMiB.Contains(memoryMiB);
+
+    /// 1 vCPU to the GiB, in millicores (titan-ops features/ovc-function/design.md#function-limits).
+    public static int CpuMillicoresOf(int memoryMiB) => memoryMiB * 1000 / 1024;
+
+    /// The size an instance of this much memory is billed as: the smallest size that holds it, so a version made before
+    /// the sizes is never billed below the memory it holds. Null when it holds more than the largest size.
+    public static int? BilledSizeOf(int memoryMiB)
+    {
+        foreach (int size in MemorySizesMiB)
+        {
+            if (size >= memoryMiB)
+            {
+                return size;
+            }
+        }
+        return null;
+    }
 
     /// 1 to 300 seconds for an HTTP function (titan-ops features/ovc-function/design.md#function-limits).
     public static bool IsATimeout(int timeoutSeconds) =>

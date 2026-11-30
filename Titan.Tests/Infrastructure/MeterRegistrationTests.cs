@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
+using Titan.Application.Abstractions;
 using Titan.Application.Services.Billing.Metering;
 using Titan.Domain.Repositories;
 using Titan.Infrastructure.Hosting;
@@ -9,11 +10,11 @@ namespace Titan.Tests.Infrastructure;
 
 // titan-ops architecture/money-and-wallet.md#append-only-metering — UsageResourceType / meter Name is a closed set
 // the compiler does not check for exhaustiveness, so the money-path hazard is silently dropping a meter.
-// AddMeters (the path Program.cs calls) must expose exactly {Compute, Disk, Snapshot} as IMeter.
+// AddMeters (the path Program.cs calls) must expose exactly {Compute, Disk, Function, Snapshot} as IMeter.
 public class MeterRegistrationTests
 {
     [Fact]
-    public void AddMeters_registers_exactly_the_three_named_meters()
+    public void AddMeters_registers_exactly_the_four_named_meters()
     {
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
@@ -29,6 +30,8 @@ public class MeterRegistrationTests
         services.AddScoped(_ => Mock.Of<IVolumeRepository>());
         services.AddScoped(_ => Mock.Of<IVmSnapshotRepository>());
         services.AddScoped(_ => Mock.Of<IVolumeSnapshotRepository>());
+        services.AddScoped(_ => Mock.Of<IFunctionUsageStore>());
+        services.AddScoped(_ => Mock.Of<IFunctionSizeRepository>());
 
         services.AddMeters();
 
@@ -40,6 +43,6 @@ public class MeterRegistrationTests
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(new[] { "Compute", "Disk", "Snapshot" }, names);
+        Assert.Equal(new[] { "Compute", "Disk", "Function", "Snapshot" }, names);
     }
 }

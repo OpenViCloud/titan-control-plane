@@ -15,7 +15,7 @@ namespace Titan.Tests.Infrastructure.Integration;
 [Collection(PostgresCollection.Name)]
 public class MeterTicksDbTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private static readonly string[] Meters = ["Compute", "Disk", "Snapshot"];
+    private static readonly string[] Meters = ["Compute", "Disk", "Snapshot", "Function"];
 
     // To the second: the column keeps microseconds.
     private static DateTimeOffset Ago(TimeSpan span)

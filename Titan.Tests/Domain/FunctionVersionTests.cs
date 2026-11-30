@@ -134,14 +134,55 @@ public class FunctionVersionTests
     [Theory]
     [InlineData(128, true)]
     [InlineData(256, true)]
+    [InlineData(512, true)]
+    [InlineData(1024, true)]
     [InlineData(2048, true)]
     [InlineData(0, false)]
     [InlineData(127, false)]
     [InlineData(200, false)]
+    [InlineData(384, false)]
+    [InlineData(1536, false)]
     [InlineData(2176, false)]
-    public void IsAMemorySize_Is128To2048_InStepsOf128(int memoryMiB, bool expected)
+    public void IsAMemorySize_IsOneOfTheFiveSizes(int memoryMiB, bool expected)
     {
         Assert.Equal(expected, Function.IsAMemorySize(memoryMiB));
+    }
+
+    [Fact]
+    public void TheSizes_AreInOrder_AndTheDefaultAndTheLargestAreOnThem()
+    {
+        Assert.Equal(new[] { 128, 256, 512, 1024, 2048 }, Function.MemorySizesMiB);
+        Assert.Contains(Function.DefaultMemoryMiB, Function.MemorySizesMiB);
+        Assert.Equal(Function.MaxMemoryMiB, Function.MemorySizesMiB[^1]);
+        Assert.Equal(Function.MinMemoryMiB, Function.MemorySizesMiB[0]);
+    }
+
+    [Theory]
+    [InlineData(128, 125)]
+    [InlineData(256, 250)]
+    [InlineData(512, 500)]
+    [InlineData(1024, 1000)]
+    [InlineData(2048, 2000)]
+    public void CpuOfASize_Is1VcpuPerGiB(int memoryMiB, int millicores)
+    {
+        Assert.Equal(millicores, Function.CpuMillicoresOf(memoryMiB));
+    }
+
+    [Theory]
+    [InlineData(100, 128)]
+    [InlineData(128, 128)]
+    [InlineData(129, 256)]
+    [InlineData(384, 512)]
+    [InlineData(2048, 2048)]
+    public void TheSizeAMemoryIsBilledAs_IsTheSmallestSizeThatHoldsIt(int memoryMiB, int size)
+    {
+        Assert.Equal(size, Function.BilledSizeOf(memoryMiB));
+    }
+
+    [Fact]
+    public void ABilledSize_OfMoreMemoryThanTheLargest_IsNone()
+    {
+        Assert.Null(Function.BilledSizeOf(2049));
     }
 
     [Theory]

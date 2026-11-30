@@ -114,6 +114,32 @@ public class UsageRecord : IAggregateRoot
         };
     }
 
+    /// The minutes one function's instances were alive in one bucket at one size (titan-ops features/ovc-function/design.md#function-billing):
+    /// a sample is one minute of every instance it counts, so InstanceMinutes is their sum over the bucket, and the cost is
+    /// the price of the hour times them. The resource is the function at that size, not the function: a bucket that held
+    /// two sizes (a deploy that changed it) is two records, each at its own price, and an invoice has a line for each.
+    public static UsageRecord CreateFunction(
+        Guid functionId, int memoryMiB, string functionName, Guid tenantId, DateTimeOffset bucket,
+        DateTimeOffset collectedAt, int intervalMinutes, int instanceMinutes, Rate unitPricePerHour, string currency)
+    {
+        return new UsageRecord
+        {
+            Id = Guid.NewGuid(),
+            ResourceType = UsageResourceType.Function,
+            ResourceId = FunctionUsageResource.IdOf(functionId, memoryMiB),
+            ResourceName = $"{functionName} ({memoryMiB} MiB)",
+            TenantId = tenantId,
+            Bucket = FloorToBucket(bucket, intervalMinutes),
+            IntervalMinutes = intervalMinutes,
+            Quantity = instanceMinutes,
+            UsageType = "FUNCTION_INSTANCE",
+            UnitPricePerHour = unitPricePerHour,
+            Cost = RawCost(unitPricePerHour, instanceMinutes, quantity: 1),
+            Currency = currency,
+            CollectedAt = collectedAt
+        };
+    }
+
     /// Multiplied out before the one division by 60, so a price that divides evenly stays exact (10/60 h is a repeating
     /// decimal); kept to the 10 places of the cost column, so the value in memory is the value stored.
     private static decimal RawCost(Rate unitPricePerHour, int intervalMinutes, int quantity)
@@ -131,14 +157,6 @@ public class UsageRecord : IAggregateRoot
         return (long)Math.Round(raw, MidpointRounding.AwayFromZero);
     }
 
-    /// e.g. with a 10-minute interval, 09:07 and 09:03 both floor to 09:00. Two ticks in the same window
-    /// collide on (resource_type, resource_id, bucket) and the second insert is a no-op.
-    private static DateTimeOffset FloorToBucket(DateTimeOffset at, int intervalMinutes)
-    {
-        var utc = at.ToUniversalTime();
-        var totalMinutes = utc.Hour * 60 + utc.Minute;
-        var flooredTotalMinutes = totalMinutes - (totalMinutes % intervalMinutes);
-        return new DateTimeOffset(
-            utc.Year, utc.Month, utc.Day, flooredTotalMinutes / 60, flooredTotalMinutes % 60, 0, TimeSpan.Zero);
-    }
+    private static DateTimeOffset FloorToBucket(DateTimeOffset at, int intervalMinutes) =>
+        UsageBucket.Floor(at, intervalMinutes);
 }

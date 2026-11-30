@@ -1118,6 +1118,98 @@ public class InternalCallbackHostTests(InternalCallbackHostTests.CallbackHostFac
         Assert.Equal(HttpStatusCode.Unauthorized, withoutToken.StatusCode);
     }
 
+    // ── the instance counts of the function worker (titan-ops features/ovc-function/design.md#function-billing) ──
+
+    private async Task<HttpResponseMessage> PostAsync(string path, string json, string? token = InternalToken)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, path)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
+        if (token != null)
+        {
+            request.Headers.Add("X-Internal-Token", token);
+        }
+        return await factory.CreateClient().SendAsync(request);
+    }
+
+    private static string UsageBody(Guid functionId, Guid tenantId, string sampledAt, int memoryMiB = 256, int instances = 2) =>
+        $$"""{"sampledAt":"{{sampledAt}}","instances":[{"functionId":"{{functionId}}","tenantId":"{{tenantId}}","memoryMiB":{{memoryMiB}},"instances":{{instances}}}]}""";
+
+    private async Task<List<(int MemoryMiB, int Instances)>> StoredUsageAsync(Guid functionId)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        TitanDbContext db = scope.ServiceProvider.GetRequiredService<TitanDbContext>();
+        return (await db.FunctionUsageSamples.AsNoTracking().Where(s => s.FunctionId == functionId).ToListAsync())
+            .Select(s => (s.MemoryMiB, s.Instances)).ToList();
+    }
+
+    [Fact]
+    public async Task TheWorkersInstanceCount_InItsJson_IsStored_AndAnswers204()
+    {
+        Guid functionId = Guid.NewGuid();
+
+        HttpResponseMessage response = await PostAsync(
+            $"/internal/clusters/{FunctionCluster}/function-usage", UsageBody(functionId, Guid.NewGuid(), "2026-11-30T09:03:00Z"));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal([(256, 2)], await StoredUsageAsync(functionId));
+    }
+
+    [Fact]
+    public async Task TheSameCountSentAgain_IsAnswered204_AndStoredOnce()
+    {
+        Guid functionId = Guid.NewGuid();
+        string body = UsageBody(functionId, Guid.NewGuid(), "2026-11-30T09:04:00Z");
+
+        await PostAsync($"/internal/clusters/{FunctionCluster}/function-usage", body);
+        HttpResponseMessage again = await PostAsync($"/internal/clusters/{FunctionCluster}/function-usage", body);
+
+        Assert.Equal(HttpStatusCode.NoContent, again.StatusCode);
+        Assert.Single(await StoredUsageAsync(functionId));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("wrong-token")]
+    public async Task TheInstanceCount_WithoutTheInternalToken_Is401_AndStoresNothing(string? token)
+    {
+        Guid functionId = Guid.NewGuid();
+
+        HttpResponseMessage response = await PostAsync(
+            $"/internal/clusters/{FunctionCluster}/function-usage", UsageBody(functionId, Guid.NewGuid(), "2026-11-30T09:05:00Z"), token);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Empty(await StoredUsageAsync(functionId));
+    }
+
+    [Theory]
+    [InlineData("""{"instances":[]}""")]
+    [InlineData("""{"sampledAt":"2026-11-30T09:06:00Z"}""")]
+    [InlineData("""{"sampledAt":"2026-11-30T09:06:00Z","instances":[{"tenantId":"22222222-2222-2222-2222-222222222222","memoryMiB":128,"instances":1}]}""")]
+    [InlineData("""{"sampledAt":"2026-11-30T09:06:00Z","instances":[{"functionId":"11111111-1111-1111-1111-111111111111","tenantId":"22222222-2222-2222-2222-222222222222","memoryMiB":0,"instances":1}]}""")]
+    [InlineData("""{"sampledAt":"2026-11-30T09:06:00Z","instances":[{"functionId":"11111111-1111-1111-1111-111111111111","tenantId":"22222222-2222-2222-2222-222222222222","memoryMiB":128,"instances":-1}]}""")]
+    public async Task AnInstanceCountTheControlPlaneCannotRead_Is400(string json)
+    {
+        HttpResponseMessage response = await PostAsync($"/internal/clusters/{FunctionCluster}/function-usage", json);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AnInstanceCount_ForAClusterThatIsNotTheFunctionCluster_Is404_WithItsCode_AndStoresNothing()
+    {
+        Guid functionId = Guid.NewGuid();
+
+        HttpResponseMessage response = await PostAsync(
+            $"/internal/clusters/{TemplateCluster}/function-usage", UsageBody(functionId, Guid.NewGuid(), "2026-11-30T09:07:00Z"));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        using JsonDocument envelope = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("CLUSTER_NOT_FOUND", envelope.RootElement.GetProperty("code").GetString());
+        Assert.Empty(await StoredUsageAsync(functionId));
+    }
+
     public sealed class CallbackHostFactory() : RealHostFactory(
         new Dictionary<string, string?> { ["Internal:Token"] = InternalToken }, OneCluster());
 

@@ -46,7 +46,7 @@ public class FunctionVersion : IEntity
     private FunctionVersion() { }
 
     /// CPU in proportion to memory, one vCPU per 1024 MiB (titan-ops features/ovc-function/design.md#function-limits).
-    public int CpuMillicores => MemoryMiB * 1000 / 1024;
+    public int CpuMillicores => Function.CpuMillicoresOf(MemoryMiB);
 
     public bool IsDiscarded => DiscardedAt != null;
 

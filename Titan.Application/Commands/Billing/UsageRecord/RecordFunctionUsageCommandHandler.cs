@@ -1,0 +1,35 @@
+using Titan.Application.Abstractions;
+using Titan.Application.Commands.Billing.UsageRecord.Contracts;
+using Titan.Application.Options;
+
+namespace Titan.Application.Commands.Billing.UsageRecord;
+
+// The worker's instance counts for one function cluster (titan-ops features/ovc-function/design.md#function-billing). Changes no
+// resource's status and reads no function: the count is what the cluster held, and it is billed whatever became of the
+// function after (the meter names it when its row is still there). A cluster that is not the function cluster is
+// CLUSTER_NOT_FOUND, like every route the worker of a function cluster calls. Authenticated by X-Internal-Token at the endpoint.
+public class RecordFunctionUsageCommandHandler(IFunctionUsageStore store, FunctionClusterOptions clusters)
+{
+    public async Task HandleAsync(RecordFunctionUsageCommand command, CancellationToken ct = default)
+    {
+        clusters.ClusterOf(command.ClusterId);
+
+        // One function at one memory twice in one batch would be the same key twice; the first one is kept.
+        var written = new HashSet<(Guid, int)>();
+        var samples = new List<FunctionUsageReading>();
+        foreach (FunctionUsageInstances count in command.Instances)
+        {
+            if (count.Instances <= 0 || !written.Add((count.FunctionId, count.MemoryMiB)))
+            {
+                continue;
+            }
+            samples.Add(new FunctionUsageReading(count.FunctionId, count.TenantId, count.MemoryMiB, command.SampledAt, count.Instances));
+        }
+
+        if (samples.Count == 0)
+        {
+            return;
+        }
+        await store.AddAsync(samples, ct);
+    }
+}

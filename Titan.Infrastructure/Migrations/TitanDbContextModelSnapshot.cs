@@ -706,6 +706,48 @@ namespace Titan.Infrastructure.Migrations
                     b.ToTable("function_secret_versions", "core");
                 });
 
+            modelBuilder.Entity("Titan.Domain.Aggregates.FunctionSize.FunctionSize", b =>
+                {
+                    b.Property<int>("MemoryMiB")
+                        .HasColumnType("integer")
+                        .HasColumnName("memory_mib");
+
+                    b.Property<decimal>("PricePerHour")
+                        .HasColumnType("decimal(18,10)")
+                        .HasColumnName("price_per_hour");
+
+                    b.HasKey("MemoryMiB");
+
+                    b.ToTable("function_sizes", "core");
+
+                    b.HasData(
+                        new
+                        {
+                            MemoryMiB = 128,
+                            PricePerHour = 28m
+                        },
+                        new
+                        {
+                            MemoryMiB = 256,
+                            PricePerHour = 39m
+                        },
+                        new
+                        {
+                            MemoryMiB = 512,
+                            PricePerHour = 60m
+                        },
+                        new
+                        {
+                            MemoryMiB = 1024,
+                            PricePerHour = 102m
+                        },
+                        new
+                        {
+                            MemoryMiB = 2048,
+                            PricePerHour = 187m
+                        });
+                });
+
             modelBuilder.Entity("Titan.Domain.Aggregates.Invoice.Invoice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2255,6 +2297,35 @@ namespace Titan.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("console_tickets", "core");
+                });
+
+            modelBuilder.Entity("Titan.Infrastructure.Persistence.FunctionUsageSample", b =>
+                {
+                    b.Property<Guid>("FunctionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("function_id");
+
+                    b.Property<int>("MemoryMiB")
+                        .HasColumnType("integer")
+                        .HasColumnName("memory_mib");
+
+                    b.Property<DateTimeOffset>("SampledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sampled_at");
+
+                    b.Property<int>("Instances")
+                        .HasColumnType("integer")
+                        .HasColumnName("instances");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("FunctionId", "MemoryMiB", "SampledAt");
+
+                    b.HasIndex("SampledAt");
+
+                    b.ToTable("function_usage_samples", "core");
                 });
 
             modelBuilder.Entity("Titan.Infrastructure.Persistence.IdempotencyRecord", b =>

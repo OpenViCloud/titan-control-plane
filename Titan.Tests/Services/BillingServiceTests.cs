@@ -216,6 +216,56 @@ public class BillingServiceTests
         Assert.DoesNotContain(result.PerVm, v => v.VmId == snapshotId);
     }
 
+    // Function usage is billed like the rest: the invoice has a line for it, so the summary has a share for it, and the
+    // total is every share (titan-ops features/billing/metering/design.md#usage-read). Without it the dashboard total
+    // undercuts what the invoice charges, and a function is no VM: it is not a per-VM row.
+    [Fact]
+    public async Task GetTenantSummary_CountsFunctionUsageAsItsOwnShare_SoTotalMatchesInvoice()
+    {
+        var functionId = Guid.NewGuid();
+        _usageRepo.Seed(
+            UsageRecord.CreateCompute(VmId, VmName, TenantId, T0, 10, Rate.Of(6000m), "SGD"),
+            UsageRecord.CreateDisk(Guid.NewGuid(), "data-vol", TenantId, T0, 10, 40, Rate.Of(300m), "SGD"),
+            // 30 instance-minutes of a 1024 MiB function at 102 d an hour = 51 d
+            UsageRecord.CreateFunction(functionId, 1024, "api", TenantId, T0, T0.AddMinutes(10), 10, 30, Rate.Of(102m), "SGD"));
+
+        var result = await CreateService().GetTenantSummaryAsync(2026, 4, default);
+
+        Assert.Equal(51m, result.FunctionCost);
+        Assert.Equal(1000m, result.ComputeCost);
+        Assert.Equal(2000m, result.StorageCost);
+        Assert.Equal(1000m + 2000m + 51m, result.TotalCost);
+        Assert.Single(result.PerVm);
+        Assert.DoesNotContain(result.PerVm, v => v.VmId == FunctionUsageResource.IdOf(functionId, 1024));
+        var line = Assert.Single(result.PerFunction);
+        Assert.Equal("api (1024 MiB)", line.Name);
+        Assert.Equal(51m, line.TotalCost);
+        Assert.Equal(FunctionUsageResource.IdOf(functionId, 1024), line.ResourceId);
+    }
+
+    // The summary names the resource types it counts, and a type a meter writes but it does not name is billed by the
+    // invoice and missing from the dashboard (the debt of titan-ops features/billing/metering/design.md#nợ). A type added to the enum fails
+    // here until a record of it is built below, and the total is then checked against every record.
+    [Fact]
+    public async Task GetTenantSummary_TotalCountsARecordOfEveryResourceType()
+    {
+        foreach (UsageResourceType type in Enum.GetValues<UsageResourceType>())
+        {
+            _usageRepo.Seed(type switch
+            {
+                UsageResourceType.Compute => UsageRecord.CreateCompute(VmId, VmName, TenantId, T0, 10, Rate.Of(6000m), "SGD"),
+                UsageResourceType.Disk => UsageRecord.CreateDisk(Guid.NewGuid(), "data-vol", TenantId, T0, 10, 40, Rate.Of(300m), "SGD"),
+                UsageResourceType.Snapshot => UsageRecord.CreateSnapshot(Guid.NewGuid(), "snap", TenantId, T0, 10, Rate.Of(6000m), "SGD"),
+                UsageResourceType.Function => UsageRecord.CreateFunction(Guid.NewGuid(), 128, "api", TenantId, T0, T0.AddMinutes(10), 10, 10, Rate.Of(60m), "SGD"),
+                _ => throw new InvalidOperationException($"build a record of {type} here, then the summary must count it")
+            });
+        }
+
+        var result = await CreateService().GetTenantSummaryAsync(2026, 4, default);
+
+        Assert.Equal(_usageRepo.All.Sum(r => r.Cost), result.TotalCost);
+    }
+
     // The summary and the VM cost read the raw product; rounding belongs to the invoice line
     // (titan-ops architecture/money-and-wallet.md#money-is-long-vnd).
     [Fact]

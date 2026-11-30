@@ -40,6 +40,7 @@ public class ModuleBoundaryTests
         ["IWalletRepository"] = "Billing",
         ["IWalletTransactionRepository"] = "Billing",
         ["IFunctionRuntimeRepository"] = "Catalog",
+        ["IFunctionSizeRepository"] = "Catalog",
         ["ISnapshotOfferingRepository"] = "Catalog",
         ["IVmOfferingRepository"] = "Catalog",
         ["IVmTemplateRepository"] = "Catalog",
