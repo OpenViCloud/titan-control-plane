@@ -116,7 +116,7 @@ public class UsageRecord : IAggregateRoot
 
     /// The minutes one function's instances were alive in one bucket at one size (titan-ops features/ovc-function/design.md#function-billing):
     /// a sample is one minute of every instance it counts, so InstanceMinutes is their sum over the bucket, and the cost is
-    /// the price of the hour times them over 60. The resource is the function at that size, not the function: a bucket that held
+    /// the price of the hour times them, over 60. The resource is the function at that size, not the function: a bucket that held
     /// two sizes (a deploy that changed it) is two records, each at its own price, and an invoice has a line for each.
     public static UsageRecord CreateFunction(
         Guid functionId, int memoryMiB, string functionName, Guid tenantId, DateTimeOffset bucket,
@@ -127,7 +127,7 @@ public class UsageRecord : IAggregateRoot
             Id = Guid.NewGuid(),
             ResourceType = UsageResourceType.Function,
             ResourceId = FunctionUsageResource.IdOf(functionId, memoryMiB),
-            ResourceName = $"{functionName} ({memoryMiB} MiB)",
+            ResourceName = FunctionUsageResource.NameOf(functionName, memoryMiB),
             TenantId = tenantId,
             Bucket = FloorToBucket(bucket, intervalMinutes),
             IntervalMinutes = intervalMinutes,

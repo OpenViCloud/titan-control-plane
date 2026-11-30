@@ -1,3 +1,4 @@
+using Titan.Domain.Aggregates.Function;
 using Titan.Domain.Aggregates.FunctionSize;
 using Titan.Domain.Aggregates.UsageRecord;
 using Titan.Domain.Values;
@@ -99,6 +100,23 @@ public class FunctionUsageRecordTests
 
         Assert.Equal("api (256 MiB)", record.ResourceName);
         Assert.Equal(FunctionUsageResource.IdOf(FunctionId, 256), record.ResourceId);
+    }
+
+    // The name keeps to the 100 characters of the columns that hold it, whatever a function is called (a function name may be
+    // 100 itself): the end of the name gives way, the size stays.
+    [Theory]
+    [InlineData(128)]
+    [InlineData(2048)]
+    public void TheName_OfAFunctionWithTheLongestName_FitsTheColumn_AndKeepsTheSize(int memoryMiB)
+    {
+        string longest = new('n', Function.NameMaxLength);
+
+        UsageRecord record = UsageRecord.CreateFunction(
+            FunctionId, memoryMiB, longest, TenantId, Bucket, Bucket.AddMinutes(10), 10, 5, Rate.Of(39m), "VND");
+
+        Assert.Equal(100, record.ResourceName.Length);
+        Assert.EndsWith($" ({memoryMiB} MiB)", record.ResourceName);
+        Assert.StartsWith("nnnn", record.ResourceName);
     }
 
     [Fact]

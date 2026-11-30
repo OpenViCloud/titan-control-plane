@@ -1,3 +1,4 @@
+using Titan.Domain.Values;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Titan.Domain.Aggregates.Invoice;
@@ -44,6 +45,10 @@ public class UsageRecordSchemaTests
         var options = new DbContextOptionsBuilder<TitanDbContext>().UseInMemoryDatabase($"schema-{Guid.NewGuid()}").Options;
         using var db = new TitanDbContext(options);
         int longest = new[] { Vm.NameMaxLength, Volume.NameMaxLength, VmSnapshot.NameMaxLength, VolumeSnapshot.NameMaxLength }.Max();
+        // A function's record names it with its size: the longest of those is the name given back by the factory, not Function.NameMaxLength.
+        int function = UsageRecord.CreateFunction(Guid.NewGuid(), 2048, new string('n', Titan.Domain.Aggregates.Function.Function.NameMaxLength), Guid.NewGuid(),
+            DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, 10, 1, Rate.Of(1m), "VND").ResourceName.Length;
+        longest = Math.Max(longest, function);
 
         Assert.True(db.Model.FindEntityType(typeof(UsageRecord))!.FindProperty(nameof(UsageRecord.ResourceName))!.GetMaxLength() >= longest);
         Assert.True(db.Model.FindEntityType(typeof(InvoiceItem))!.FindProperty(nameof(InvoiceItem.ResourceName))!.GetMaxLength() >= longest);
