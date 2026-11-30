@@ -119,6 +119,20 @@ public class FunctionUsageRecordTests
         Assert.StartsWith("nnnn", record.ResourceName);
     }
 
+    [Theory]
+    [InlineData(90, 128, 90)]     // room is 90 with a three-digit size: a name of exactly that is left alone
+    [InlineData(91, 128, 90)]     // one over is cut
+    [InlineData(89, 2048, 89)]    // room is 89 with a four-digit size
+    [InlineData(90, 2048, 89)]
+    [InlineData(3, 1024, 3)]      // a short name is left alone
+    public void NameOf_CutsTheEndOfTheName_OnlyWhenTheWholeNameWouldPassTheColumn(int nameLength, int memoryMiB, int kept)
+    {
+        string name = FunctionUsageResource.NameOf(new string('n', nameLength), memoryMiB);
+
+        Assert.Equal(new string('n', kept) + $" ({memoryMiB} MiB)", name);
+        Assert.True(name.Length <= FunctionUsageResource.ResourceNameMaxLength);
+    }
+
     [Fact]
     public void TheTokenOfTheType_RoundTrips()
     {

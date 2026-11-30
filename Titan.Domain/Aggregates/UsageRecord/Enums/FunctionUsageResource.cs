@@ -5,7 +5,7 @@ public static class FunctionUsageResource
 {
     /// What a usage record and its invoice line call a function at a size, "api (256 MiB)", kept to the length of the columns
     /// that hold it: a name that makes the insert fail would stop the meter on that row at every tick. The end of a function's
-    /// name gives way, never the size.
+    /// name gives way, never the size. A function name is ASCII (Function.NamePattern), so cutting by character cannot split one.
     public static string NameOf(string functionName, int memoryMiB)
     {
         string size = $" ({memoryMiB} MiB)";

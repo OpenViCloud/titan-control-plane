@@ -1,3 +1,4 @@
+using Titan.Domain.Aggregates.Function;
 using Titan.Domain.Aggregates.UsageRecord;
 using Titan.Domain.Aggregates.Volume;
 using Titan.Domain.Values;
@@ -28,5 +29,25 @@ public class UsageRecordNameLengthDbTests(PostgresFixture pg)
 
         await using TitanDbContext read = pg.NewDbContext();
         Assert.Equal(name, read.UsageRecords.Single(r => r.Id == record.Id).ResourceName);
+    }
+
+    // A function's record names it with its size, so a name of the longest length is cut to fit: the insert takes it, and the
+    // end of the name is what is lost, never the size.
+    [Fact]
+    public async Task AFunctionNamedToTheLimit_IsStored_CutToTheColumn_WithItsSize()
+    {
+        string name = new('f', Function.NameMaxLength);
+        UsageRecord record = UsageRecord.CreateFunction(Guid.NewGuid(), 2048, name, Guid.NewGuid(), DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow, 10, 3, Rate.Of(187m), "VND");
+
+        await using (TitanDbContext db = pg.NewDbContext())
+        {
+            Assert.True(await new UsageRecordRepository(db).TryInsertAsync(record, CancellationToken.None));
+        }
+
+        await using TitanDbContext read = pg.NewDbContext();
+        string stored = read.UsageRecords.Single(r => r.Id == record.Id).ResourceName;
+        Assert.Equal(100, stored.Length);
+        Assert.EndsWith(" (2048 MiB)", stored);
     }
 }
