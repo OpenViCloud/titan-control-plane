@@ -54,13 +54,13 @@ public sealed class InitialMigrationTests : IAsyncLifetime
             // The runtime catalog of OVC Function (titan-ops features/ovc-function/design.md#runtimes): three rows, pinned
             // by digest, and no function cluster row until a sync-all.
             var runtimes = await db.Database
-                .SqlQueryRaw<string>("SELECT name || '|' || image || '|' || architecture || '|' || is_listed::text || '|' || coalesce(support_ends_on::text, 'none') AS \"Value\" FROM core.function_runtimes ORDER BY name")
+                .SqlQueryRaw<string>("SELECT name || '|' || image || '|' || architecture || '|' || is_listed::text || '|' || coalesce(support_ends_on::text, 'none') || '|' || checks_key::text AS \"Value\" FROM core.function_runtimes ORDER BY name")
                 .ToListAsync();
             Assert.Equal(
                 [
-                    "go|ghcr.io/openvicloud/titan-function-runtimes/go@sha256:f253fc8f929cefbfdf899cdf8804374c0eb78e23d650f552840ea9e334d116dd|amd64|true|none",
-                    "nodejs26|ghcr.io/openvicloud/titan-function-runtimes/nodejs26@sha256:6f057c773e61c586fea3c4968a93ff1e874e1608eb793c6b02d15241ea5c195b|amd64|true|2029-04-30",
-                    "python3.15|ghcr.io/openvicloud/titan-function-runtimes/python3.15@sha256:33dc05c56dd5e71c0985c21d2962b495efddac900b305d191270779c22efdf2c|amd64|true|2031-10-31",
+                    "go|ghcr.io/openvicloud/titan-function-runtimes/go@sha256:f253fc8f929cefbfdf899cdf8804374c0eb78e23d650f552840ea9e334d116dd|amd64|true|none|false",
+                    "nodejs26|ghcr.io/openvicloud/titan-function-runtimes/nodejs26@sha256:6f057c773e61c586fea3c4968a93ff1e874e1608eb793c6b02d15241ea5c195b|amd64|true|2029-04-30|true",
+                    "python3.15|ghcr.io/openvicloud/titan-function-runtimes/python3.15@sha256:33dc05c56dd5e71c0985c21d2962b495efddac900b305d191270779c22efdf2c|amd64|true|2031-10-31|true",
                 ],
                 runtimes);
             Assert.Equal(0, await CountAsync(db, "SELECT count(*)::int AS \"Value\" FROM core.function_runtime_clusters"));

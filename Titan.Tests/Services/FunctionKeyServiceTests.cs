@@ -5,6 +5,7 @@ using Titan.Application.Commands.Compute.Function.Contracts;
 using Titan.Application.Exceptions;
 using Titan.Domain.Aggregates.Function;
 using Titan.Domain.Exceptions;
+using Titan.Infrastructure.Endpoints.Function;
 using Titan.Tests.Fakes;
 
 namespace Titan.Tests.Services;
@@ -73,9 +74,10 @@ public class FunctionKeyServiceTests
 
         await Set().HandleAsync(new SetFunctionKeyCommand(function.Id, Key));
 
-        Assert.DoesNotContain(Key, function.KeyForDeploy!.Sha256);
+        Assert.Equal(FunctionKeySecret.HashOf(Key), function.KeyForDeploy!.Sha256);
         Assert.Equal(64, function.KeyForDeploy.Sha256!.Length);
         Assert.DoesNotContain(Key, new SetFunctionKeyCommand(function.Id, Key).ToString());
+        Assert.DoesNotContain(Key, new SetFunctionKeyBody(Key).ToString());
     }
 
     [Fact]

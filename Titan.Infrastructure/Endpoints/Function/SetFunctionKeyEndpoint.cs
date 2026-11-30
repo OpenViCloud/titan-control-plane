@@ -9,8 +9,8 @@ using Titan.Infrastructure.Auth;
 namespace Titan.Infrastructure.Endpoints.Function;
 
 // A POST that makes a generation of the key, so it answers 201 with its number and takes an Idempotency-Key like every
-// create (titan-ops architecture/http-contract.md#create-returns-id). The cluster holds the new key once the function is
-// Active again: the customer reads the function back.
+// create (titan-ops architecture/http-contract.md#create-returns-id). A function something runs on holds the new key once
+// it is Active again, and a function nothing runs on at once: the customer reads the function back.
 public class SetFunctionKeyEndpoint(SetFunctionKeyCommandHandler handler)
     : Endpoint<SetFunctionKeyBody, SetFunctionKeyCommandResult>, IRequiresIdempotencyKey
 {

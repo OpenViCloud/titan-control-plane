@@ -6,8 +6,10 @@ public partial class Function
 {
     // ---- The key of the URL (titan-ops features/ovc-function/design.md#function-url): the function's, not a version's, so
     // a rollback does not bring back a key that leaked. A change reaches the cluster as a deploy of the running version
-    // (a new revision, named by the generation), and is the function's only when that deploy ends Done: a deploy that
-    // gives up leaves the key as it was, so the URL is never believed locked while the cluster holds it open.
+    // (a new revision, named by the generation), and is the function's only when that deploy ends Done: a key that was
+    // never confirmed is never believed set. What a give-up may leave on the cluster, a revision of that generation, is
+    // not reconciled (titan-ops features/ovc-function/design.md#debts): after a removal that gave up the key is still
+    // believed set while a revision without it may turn Ready.
 
     /// The generation names the revision (titan-ops features/ovc-function/design.md#function-url); 999 keeps its name
     /// within a Kubernetes name.
@@ -48,8 +50,8 @@ public partial class Function
         }
     }
 
-    /// The URL is to be locked by the key with this SHA-256. A repeat (the key the cluster holds, or the one the waiting
-    /// deploy carries) changes nothing. Nothing runs yet: the key is the function's at once, and the first deploy
+    /// The URL is to be locked by the key with this SHA-256. A repeat (the key the cluster holds while no change waits,
+    /// or the one the waiting deploy carries) changes nothing. Nothing runs yet: the key is the function's at once, and the first deploy
     /// carries it. Otherwise the running version is deployed again with the new key; refused when no deploy of it can
     /// start, or when its runtime does not check a key.
     public FunctionKeyChange SetKey(string sha256)
@@ -143,7 +145,7 @@ public partial class Function
         DeployingKeySha256 = null;
     }
 
-    /// The deploy gave up: the cluster holds the key it held, and the generation it asked stays used.
+    /// The deploy gave up: the key the function holds is the one it held, and the generation it asked stays used.
     private void DropTheWaitingKey()
     {
         DeployingKeyGeneration = null;

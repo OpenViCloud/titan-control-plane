@@ -6,7 +6,7 @@ using Titan.Application.Commands.Compute.Function.Contracts;
 namespace Titan.Infrastructure.Endpoints.Function;
 
 // 202 whether the worker deploys the running version without the key or nothing was to change: the URL is public once the
-// function is Active again (titan-ops features/ovc-function/design.md#function-url).
+// function something runs on is Active again, and at once when nothing runs (titan-ops features/ovc-function/design.md#function-url).
 public class RemoveFunctionKeyEndpoint(RemoveFunctionKeyCommandHandler handler) : EndpointWithoutRequest
 {
     public override void Configure()

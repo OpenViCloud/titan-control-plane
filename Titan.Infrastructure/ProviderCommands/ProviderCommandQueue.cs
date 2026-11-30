@@ -361,7 +361,7 @@ public class ProviderCommandQueue(IProviderCommandRepository repository, TimePro
                 schedule = version.Schedule ?? "",
                 // The URL's key as the cluster is to hold it (titan-ops features/ovc-function/design.md#function-url): its
                 // generation, which names the revision, and the SHA-256 of the key, empty when the key is removed. Never the
-                // key. Absent for a function that never had one.
+                // key. null for a function that never had one.
                 key = function.KeyForDeploy is FunctionKey key ? new { generation = key.Generation, sha256 = key.Sha256 ?? "" } : null,
             }, ct);
 

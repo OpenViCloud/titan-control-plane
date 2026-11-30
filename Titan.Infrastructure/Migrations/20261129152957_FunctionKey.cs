@@ -10,7 +10,9 @@ namespace Titan.Infrastructure.Migrations
     /// generation and hash the cluster holds, the highest generation asked, and the change a waiting deploy carries (a
     /// function that never had a key reads as generation 0, no hash); core.function_versions and core.function_runtimes
     /// gain whether the runtime checks a key (false for every version and runtime before). The python3.15 and nodejs26
-    /// runtimes move to the images titan-function-runtimes published with the check, and say so.
+    /// runtimes move to the images titan-function-runtimes published with the check, and say so; a cluster row of either stays
+    /// as it was, so the runtime reads available in a cluster until the reconciler finds the new image missing, as after
+    /// FunctionConfig.
     /// </summary>
     public partial class FunctionKey : Migration
     {
