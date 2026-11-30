@@ -837,8 +837,27 @@ public class FunctionServiceTests
             .HandleAsync(new ListReconcilableFunctionsQuery(FnDev));
 
         ReconcilableFunctionQueryResult atRest = rows.Single(r => r.Id == scheduled.Id);
-        Assert.Equal(new ReconcilableFunctionDesiredQueryResult(version.Id, "*/5 * * * *", false), atRest.Desired);
+        Assert.Equal(new ReconcilableFunctionDesiredQueryResult(version.Id, "*/5 * * * *", false, 0), atRest.Desired);
         Assert.Null(rows.Single(r => r.Id == deploying.Id).Desired);
+    }
+
+    // The reconciler compares the revision the Service serves with the running version and this generation: it is the
+    // committed one, and it reaches the worker as "keyGeneration" (titan-ops features/ovc-function/design.md#function-url).
+    [Fact]
+    public async Task Reconcile_CarriesTheKeyGenerationTheFunctionHolds_AsKeyGeneration()
+    {
+        Function keyed = Seed();
+        FunctionVersion version = VersionOn(keyed);
+        keyed.Running(version);
+        keyed.SetKey(FunctionKeySecret.HashOf("ovcf_" + new string('a', 43)));
+        keyed.DeploySucceeded(keyed.Operation.PendingId!.Value, TestFunctions.ServiceOf(keyed));
+
+        List<ReconcilableFunctionQueryResult> rows = await new ListReconcilableFunctionsQueryHandler(_repo)
+            .HandleAsync(new ListReconcilableFunctionsQuery(FnDev));
+
+        ReconcilableFunctionDesiredQueryResult desired = rows.Single(r => r.Id == keyed.Id).Desired!;
+        Assert.Equal(new ReconcilableFunctionDesiredQueryResult(version.Id, "", false, 1), desired);
+        Assert.Contains("\"keyGeneration\":1", System.Text.Json.JsonSerializer.Serialize(desired, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
     }
 
     // ── cleanup ──

@@ -5,5 +5,6 @@ namespace Titan.Application.Queries.Compute.Function.Contracts;
 // waits) (titan-ops features/ovc-function/design.md#function-lifecycle). Internal only.
 public record ReconcilableFunctionQueryResult(Guid Id, Guid TenantId, string CurrentExistence, ReconcilableFunctionDesiredQueryResult? Desired);
 
-// The running version, its schedule ("" for none), and whether the tenant is suspended.
-public record ReconcilableFunctionDesiredQueryResult(Guid VersionId, string Schedule, bool Suspended);
+// The running version, its schedule ("" for none), whether the tenant is suspended, and the key generation the function
+// holds (the worker compares the revision the Service serves with the version and this generation).
+public record ReconcilableFunctionDesiredQueryResult(Guid VersionId, string Schedule, bool Suspended, int KeyGeneration);

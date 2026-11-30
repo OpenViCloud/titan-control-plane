@@ -102,7 +102,7 @@ public partial class Function
         {
             return null;
         }
-        return new FunctionDesired(running.Id, running.Schedule ?? "", Suspended);
+        return new FunctionDesired(running.Id, running.Schedule ?? "", Suspended, KeyGeneration);
     }
 
     /// The cluster lacks Suspended, and nothing holds it back: the function is not gone, and no deploy, delete or

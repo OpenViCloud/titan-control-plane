@@ -22,6 +22,6 @@ public class ListReconcilableFunctionsQueryHandler(IFunctionRepository repo)
         {
             return null;
         }
-        return new ReconcilableFunctionDesiredQueryResult(desired.VersionId, desired.Schedule, desired.Suspended);
+        return new ReconcilableFunctionDesiredQueryResult(desired.VersionId, desired.Schedule, desired.Suspended, desired.KeyGeneration);
     }
 }

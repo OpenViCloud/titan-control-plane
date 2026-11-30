@@ -99,7 +99,7 @@ public class FunctionRepositoryStateTests
         Function listed = Assert.Single(await new FunctionRepository(db).ListReconcilableInClusterAsync(Cluster));
 
         Assert.NotSame(function, listed);
-        Assert.Equal(new FunctionDesired(version.Id, "*/5 * * * *", false), listed.DesiredOnTheCluster());
+        Assert.Equal(new FunctionDesired(version.Id, "*/5 * * * *", false, 0), listed.DesiredOnTheCluster());
     }
 
     [Fact]

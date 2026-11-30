@@ -184,12 +184,12 @@ public class FunctionSuspensionTests
         Assert.Null(function.DesiredOnTheCluster());
 
         function.Running(version);
-        Assert.Equal(new FunctionDesired(version.Id, "*/5 * * * *", false), function.DesiredOnTheCluster());
+        Assert.Equal(new FunctionDesired(version.Id, "*/5 * * * *", false, 0), function.DesiredOnTheCluster());
 
         Guid suspend = function.Suspend()!.Value;
         Assert.Null(function.DesiredOnTheCluster());
         function.SuspensionSucceeded(suspend);
-        Assert.Equal(new FunctionDesired(version.Id, "*/5 * * * *", true), function.DesiredOnTheCluster());
+        Assert.Equal(new FunctionDesired(version.Id, "*/5 * * * *", true, 0), function.DesiredOnTheCluster());
 
         function.Resume();
         Guid deploy = function.Deploy(function.WithVersion().Id);
