@@ -315,6 +315,28 @@ public class FunctionKeyTests
     }
 
     [Fact]
+    public void AtTheLimit_ARemovalOfAHeldKeyIsRefused_ButARepeatOfTheHeldKey_AndARemovalWithoutOne_AreNot()
+    {
+        Function keyed = AFunction();
+        for (int i = 1; i <= Function.MaxKeyGeneration; i++)
+        {
+            keyed.SetKey(i % 2 == 0 ? KeyA : KeyB);
+        }
+        Function keyless = AFunction();
+        for (int i = 1; i < Function.MaxKeyGeneration; i++)
+        {
+            keyless.SetKey(i % 2 == 0 ? KeyA : KeyB);
+        }
+        Assert.True(keyless.RemoveKey().Changed); // the 999th ask
+        Assert.False(keyless.HasKey);
+        Assert.Equal(Function.MaxKeyGeneration, keyless.KeyGenerationAsked);
+
+        Assert.Equal("FUNCTION_KEY_LIMIT", Assert.Throws<BusinessException>(() => keyed.RemoveKey()).Code);
+        Assert.False(keyed.SetKey(keyed.KeySha256!).Changed);
+        Assert.False(keyless.RemoveKey().Changed);
+    }
+
+    [Fact]
     public void AFunctionThatNeverHadAKey_CarriesNone()
     {
         Assert.Null(AFunction().KeyForDeploy);
