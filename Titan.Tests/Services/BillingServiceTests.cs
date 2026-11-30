@@ -244,7 +244,7 @@ public class BillingServiceTests
     }
 
     // The summary names the resource types it counts, and a type a meter writes but it does not name is billed by the
-    // invoice and missing from the dashboard (the debt of titan-ops features/billing/metering/design.md#nợ). A type added to the enum fails
+    // invoice and missing from the dashboard (the debt row of titan-ops features/billing/metering/design.md). A type added to the enum fails
     // here until a record of it is built below, and the total is then checked against every record.
     [Fact]
     public async Task GetTenantSummary_TotalCountsARecordOfEveryResourceType()

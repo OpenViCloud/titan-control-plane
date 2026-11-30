@@ -328,9 +328,9 @@ public class ModuleBoundaryTests
     private static readonly Dictionary<(string From, string To), string> Allowlist = new()
     {
         [("Billing", "Catalog")] =
-            "The three meters rate usage at the offering's price (docs/architecture/money-and-wallet.md#price-belongs-to-offering: price belongs to the offering).",
+            "The four meters rate usage at the offering's price (docs/architecture/money-and-wallet.md#price-belongs-to-offering: price belongs to the offering).",
         [("Billing", "Compute")] =
-            "The three meters read what is currently running (Vm, Volume, snapshots) to emit usage records. "
+            "The Compute, Disk and Snapshot meters read what is currently running (Vm, Volume, snapshots) to emit usage records; the Function meter reads the instance counts the worker sent. "
             + "UpdateTenantStatusCommandHandler and ActivateTenantCommandHandler ask a suspend or a resume of the tenant's functions "
             + "in the save that changes the tenant (TenantFunctionSuspension, titan-ops architecture/tenancy-and-admin.md#tenant-isolation).",
         [("Billing", "Networking")] =

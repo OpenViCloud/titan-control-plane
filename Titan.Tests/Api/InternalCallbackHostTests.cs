@@ -1197,6 +1197,24 @@ public class InternalCallbackHostTests(InternalCallbackHostTests.CallbackHostFac
     }
 
     [Fact]
+    public async Task AStrayCountOfZeroInstances_IsAnswered204_StoresNothing_AndDoesNotCostTheBatchItsOtherCounts()
+    {
+        Guid zero = Guid.NewGuid();
+        Guid alive = Guid.NewGuid();
+        string json = $$"""
+            {"sampledAt":"2026-11-30T09:08:00Z","instances":[
+              {"functionId":"{{zero}}","tenantId":"{{Guid.NewGuid()}}","memoryMiB":128,"instances":0},
+              {"functionId":"{{alive}}","tenantId":"{{Guid.NewGuid()}}","memoryMiB":128,"instances":1}]}
+            """;
+
+        HttpResponseMessage response = await PostAsync($"/internal/clusters/{FunctionCluster}/function-usage", json);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Empty(await StoredUsageAsync(zero));
+        Assert.Equal([(128, 1)], await StoredUsageAsync(alive));
+    }
+
+    [Fact]
     public async Task AnInstanceCount_ForAClusterThatIsNotTheFunctionCluster_Is404_WithItsCode_AndStoresNothing()
     {
         Guid functionId = Guid.NewGuid();

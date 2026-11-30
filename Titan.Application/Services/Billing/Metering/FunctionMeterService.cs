@@ -12,7 +12,8 @@ namespace Titan.Application.Services.Billing.Metering;
 public interface IFunctionMeterService : IMeter;
 
 /// Bills the minutes a function's instances were alive (titan-ops features/ovc-function/design.md#function-billing). Unlike the
-/// other meters it reads no state of Titan: a function that scaled to zero has none, and what ran is what the worker
+/// other meters it reads no state of Titan that its billing depends on (it reads the function's name for the record, with a
+/// fallback when the row is gone): a function that scaled to zero has none, and what ran is what the worker
 /// counted. At a tick it bills the bucket that has just closed, from the samples taken in it, so a bucket is billed once,
 /// whole, by the first tick after it (a sample that reaches Titan after that tick is not billed: under-bill, never
 /// over-bill, titan-ops architecture/money-and-wallet.md#append-only-metering).

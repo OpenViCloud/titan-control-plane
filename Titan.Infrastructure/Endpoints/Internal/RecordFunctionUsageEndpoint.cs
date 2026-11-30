@@ -63,7 +63,8 @@ public class RecordFunctionUsageValidator : Validator<RecordFunctionUsageBody>
             count.RuleFor(c => c.FunctionId).NotNull().NotEqual(Guid.Empty);
             count.RuleFor(c => c.TenantId).NotNull().NotEqual(Guid.Empty);
             count.RuleFor(c => c.MemoryMiB).NotNull().GreaterThan(0);
-            count.RuleFor(c => c.Instances).NotNull().GreaterThan(0);
+            // A zero count is read and left out by the handler, so a stray one does not cost every function its minute.
+            count.RuleFor(c => c.Instances).NotNull().GreaterThanOrEqualTo(0);
         });
     }
 }

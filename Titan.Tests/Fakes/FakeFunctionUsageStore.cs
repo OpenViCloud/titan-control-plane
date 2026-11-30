@@ -2,7 +2,7 @@ using Titan.Application.Abstractions;
 
 namespace Titan.Tests.Fakes;
 
-// The function usage table in memory, for handler and meter tests. FunctionUsageSampleDbTests measures the same answers on
+// The function usage table in memory, for handler and meter tests. FunctionUsageDbTests measures the same answers on
 // Postgres.
 public class FakeFunctionUsageStore : IFunctionUsageStore
 {

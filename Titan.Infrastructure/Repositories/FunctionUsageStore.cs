@@ -8,7 +8,7 @@ using Titan.Infrastructure.Persistence;
 namespace Titan.Infrastructure.Repositories;
 
 // core.function_usage_samples (titan-ops features/ovc-function/design.md#function-billing). The insert is SQL the InMemory provider
-// cannot run; FunctionUsageSampleDbTests measures it on Postgres.
+// cannot run; FunctionUsageDbTests measures it on Postgres.
 public class FunctionUsageStore(TitanDbContext db) : IFunctionUsageStore
 {
     // Five parameters a row; Postgres takes at most 65535 parameters in one statement.
