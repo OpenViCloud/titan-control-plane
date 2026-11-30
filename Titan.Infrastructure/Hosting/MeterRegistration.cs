@@ -22,9 +22,11 @@ public static class MeterRegistration
         services.AddScoped<IComputeMeterService, ComputeMeterService>();
         services.AddScoped<IDiskMeterService, DiskMeterService>();
         services.AddScoped<ISnapshotMeterService, SnapshotMeterService>();
+        services.AddScoped<IFunctionMeterService, FunctionMeterService>();
         services.AddScoped<IMeter>(sp => sp.GetRequiredService<IComputeMeterService>());
         services.AddScoped<IMeter>(sp => sp.GetRequiredService<IDiskMeterService>());
         services.AddScoped<IMeter>(sp => sp.GetRequiredService<ISnapshotMeterService>());
+        services.AddScoped<IMeter>(sp => sp.GetRequiredService<IFunctionMeterService>());
 
         services.AddScoped<IScheduledJob, MeterJob>();
 

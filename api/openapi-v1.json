@@ -2753,6 +2753,37 @@
         ]
       }
     },
+    "/v1/function-sizes": {
+      "get": {
+        "tags": [
+          "V1"
+        ],
+        "operationId": "TitanInfrastructureEndpointsCatalogListFunctionSizesEndpoint",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FunctionSizeQueryResult"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "JWTBearerAuth": []
+          }
+        ]
+      }
+    },
     "/v1/os-images": {
       "get": {
         "tags": [
@@ -5090,6 +5121,24 @@
           }
         }
       },
+      "FunctionSizeQueryResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "memoryMiB": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cpuMillicores": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pricePerHour": {
+            "type": "number",
+            "format": "decimal"
+          }
+        }
+      },
       "OsImageInfo": {
         "type": "object",
         "additionalProperties": false,
@@ -5197,10 +5246,20 @@
             "type": "number",
             "format": "decimal"
           },
+          "functionCost": {
+            "type": "number",
+            "format": "decimal"
+          },
           "perVm": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/VmCostSummaryLine"
+            }
+          },
+          "perFunction": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FunctionCostSummaryLine"
             }
           }
         }
@@ -5214,6 +5273,23 @@
             "format": "guid"
           },
           "vmName": {
+            "type": "string"
+          },
+          "totalCost": {
+            "type": "number",
+            "format": "decimal"
+          }
+        }
+      },
+      "FunctionCostSummaryLine": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "format": "guid"
+          },
+          "name": {
             "type": "string"
           },
           "totalCost": {

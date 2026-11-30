@@ -27,7 +27,7 @@ public class UploadFunctionVersionConfigValidator : Validator<UploadFunctionVers
             .When(x => !string.IsNullOrEmpty(x.Handler));
         RuleFor(x => x.MemoryMiB!.Value)
             .Must(FunctionAggregate.IsAMemorySize)
-            .WithMessage($"'memoryMiB' is {FunctionAggregate.MinMemoryMiB} to {FunctionAggregate.MaxMemoryMiB} in steps of {FunctionAggregate.MemoryStepMiB}.")
+            .WithMessage($"'memoryMiB' is one of {string.Join(", ", FunctionAggregate.MemorySizesMiB)}.")
             .When(x => x.MemoryMiB != null);
         RuleFor(x => x.TimeoutSeconds!.Value)
             .Must(FunctionAggregate.IsATimeout)

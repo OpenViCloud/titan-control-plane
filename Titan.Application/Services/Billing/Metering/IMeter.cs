@@ -8,7 +8,7 @@ public interface IMeter
 {
     /// <summary>
     /// The key in <see cref="IMeterTicks"/> (a row of core.meter_ticks, written by the migration that adds the meter)
-    /// and the liveness health check. Closed set {Compute, Disk, Snapshot}, guarded by MeterRegistrationTests.
+    /// and the liveness health check. Closed set {Compute, Disk, Snapshot, Function}, guarded by MeterRegistrationTests.
     /// </summary>
     string Name { get; }
 

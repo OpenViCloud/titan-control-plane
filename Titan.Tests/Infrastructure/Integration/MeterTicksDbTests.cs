@@ -15,7 +15,7 @@ namespace Titan.Tests.Infrastructure.Integration;
 [Collection(PostgresCollection.Name)]
 public class MeterTicksDbTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private static readonly string[] Meters = ["Compute", "Disk", "Snapshot"];
+    private static readonly string[] Meters = ["Compute", "Disk", "Function", "Snapshot"];
 
     // To the second: the column keeps microseconds.
     private static DateTimeOffset Ago(TimeSpan span)
@@ -26,7 +26,7 @@ public class MeterTicksDbTests(PostgresFixture pg) : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        // Back to what the migration leaves: the three meters, registered, never ticked.
+        // Back to what the migration leaves: the four meters, registered, never ticked.
         await using TitanDbContext db = pg.NewDbContext();
         await db.Database.ExecuteSqlRawAsync(
             "UPDATE core.meter_ticks SET registered_at = now(), last_attempt_at = NULL, last_success_at = NULL");
@@ -54,7 +54,7 @@ public class MeterTicksDbTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task TheMigration_RegistersTheThreeMeters_NeverTicked()
+    public async Task TheMigration_RegistersTheFourMeters_NeverTicked()
     {
         IReadOnlyDictionary<string, MeterTickState> snapshot = await SnapshotAsync();
 

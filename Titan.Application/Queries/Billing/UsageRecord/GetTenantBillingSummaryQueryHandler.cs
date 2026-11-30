@@ -29,6 +29,16 @@ public class GetTenantBillingSummaryQueryHandler(IUsageRecordRepository usageRep
             .Where(r => r.ResourceType is UsageResourceType.Disk or UsageResourceType.Snapshot)
             .Sum(r => r.Cost);
 
+        // Function usage is its own share: the invoice has a line for it, and a total without it would undercut the invoice
+        // (the summary names the types it counts, so a type added to the meters is dropped here until it is named).
+        var functionRecords = records.Where(r => r.ResourceType == UsageResourceType.Function).ToList();
+        var functionCost = functionRecords.Sum(r => r.Cost);
+        var perFunction = functionRecords
+            .GroupBy(r => r.ResourceId)
+            .Select(g => new FunctionCostSummaryLine(g.Key, g.First().ResourceName, g.Sum(r => r.Cost)))
+            .OrderByDescending(f => f.TotalCost)
+            .ToList();
+
         // Per-VM breakdown is compute-only — disk is reported at the tenant level via
         // storageCost, not attributed to a specific VM (a volume can be detached from any VM, or
         // from none).
@@ -41,10 +51,12 @@ public class GetTenantBillingSummaryQueryHandler(IUsageRecordRepository usageRep
 
         return new TenantBillingSummaryQueryResult(
             $"{year:D4}-{month:D2}",
-            computeCost + storageCost,
+            computeCost + storageCost + functionCost,
             DefaultCurrency,
             computeCost,
             storageCost,
-            perVm);
+            functionCost,
+            perVm,
+            perFunction);
     }
 }

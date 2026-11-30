@@ -18,6 +18,7 @@ using Titan.Domain.Aggregates.ApiToken;
 using Titan.Domain.Aggregates.Vm;
 using Titan.Domain.Aggregates.Volume;
 using Titan.Domain.Aggregates.SnapshotOffering;
+using Titan.Domain.Aggregates.FunctionSize;
 using Titan.Domain.Aggregates.VmOffering;
 using Titan.Domain.Aggregates.Function;
 using Titan.Domain.Aggregates.FunctionRuntime;
@@ -65,6 +66,8 @@ public class TitanDbContext(DbContextOptions<TitanDbContext> options) : DbContex
     public DbSet<Function> Functions => Set<Function>();
     public DbSet<FunctionSecret> FunctionSecrets => Set<FunctionSecret>();
     public DbSet<VmOffering> VmOfferings => Set<VmOffering>();
+    public DbSet<FunctionSize> FunctionSizes => Set<FunctionSize>();
+    public DbSet<FunctionUsageSample> FunctionUsageSamples => Set<FunctionUsageSample>();
     public DbSet<VolumeOffering> VolumeOfferings => Set<VolumeOffering>();
     public DbSet<SnapshotOffering> SnapshotOfferings => Set<SnapshotOffering>();
     public DbSet<Titan.Domain.Aggregates.BackupRecord.BackupRecord> Backups =>

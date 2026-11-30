@@ -4,6 +4,7 @@ using Titan.Domain.Aggregates.Invoice;
 using Titan.Domain.Aggregates.UsageRecord;
 using Titan.Domain.Aggregates.Vm;
 using Titan.Domain.Aggregates.Volume;
+using Titan.Domain.Values;
 using Titan.Infrastructure.Persistence;
 
 namespace Titan.Tests.Infrastructure;
@@ -44,6 +45,13 @@ public class UsageRecordSchemaTests
         var options = new DbContextOptionsBuilder<TitanDbContext>().UseInMemoryDatabase($"schema-{Guid.NewGuid()}").Options;
         using var db = new TitanDbContext(options);
         int longest = new[] { Vm.NameMaxLength, Volume.NameMaxLength, VmSnapshot.NameMaxLength, VolumeSnapshot.NameMaxLength }.Max();
+        // A function's record name is its name cut to fit plus its size: measure what the factory returns, not Function.NameMaxLength.
+        int function = UsageRecord.CreateFunction(Guid.NewGuid(), 2048, new string('n', Titan.Domain.Aggregates.Function.Function.NameMaxLength), Guid.NewGuid(),
+            DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, 10, 1, Rate.Of(1m), "VND").ResourceName.Length;
+        longest = Math.Max(longest, function);
+        // The constant the factory cuts to is the column (both columns), not a number that only looks alike.
+        Assert.Equal(FunctionUsageResource.ResourceNameMaxLength, db.Model.FindEntityType(typeof(UsageRecord))!.FindProperty(nameof(UsageRecord.ResourceName))!.GetMaxLength());
+        Assert.Equal(FunctionUsageResource.ResourceNameMaxLength, db.Model.FindEntityType(typeof(InvoiceItem))!.FindProperty(nameof(InvoiceItem.ResourceName))!.GetMaxLength());
 
         Assert.True(db.Model.FindEntityType(typeof(UsageRecord))!.FindProperty(nameof(UsageRecord.ResourceName))!.GetMaxLength() >= longest);
         Assert.True(db.Model.FindEntityType(typeof(InvoiceItem))!.FindProperty(nameof(InvoiceItem.ResourceName))!.GetMaxLength() >= longest);

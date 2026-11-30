@@ -2,6 +2,7 @@ using Titan.Domain.Values;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Titan.Domain.Aggregates.FunctionSize;
 using Titan.Domain.Aggregates.SnapshotOffering;
 using Titan.Domain.Aggregates.VmOffering;
 using Titan.Domain.Aggregates.VolumeOffering;
@@ -95,6 +96,7 @@ public class OfferingPricingSchemaTests
     [InlineData(typeof(VmOffering), "PricePerHour")]
     [InlineData(typeof(VolumeOffering), "PricePerGbPerHour")]
     [InlineData(typeof(SnapshotOffering), "PricePerHour")]
+    [InlineData(typeof(FunctionSize), "PricePerHour")]
     public void PriceColumnIsNotNullable(Type offeringType, string propertyName)
     {
         var property = EntityType(offeringType).FindProperty(propertyName)!;
@@ -113,6 +115,7 @@ public class OfferingPricingSchemaTests
     [InlineData(typeof(VmOffering), "PricePerHour")]
     [InlineData(typeof(VolumeOffering), "PricePerGbPerHour")]
     [InlineData(typeof(SnapshotOffering), "PricePerHour")]
+    [InlineData(typeof(FunctionSize), "PricePerHour")]
     public void PriceColumn_HasTheSamePrecisionAsThePriceItWasBilledAt(Type offeringType, string propertyName)
     {
         var billed = ColumnTypeOf(typeof(Titan.Domain.Aggregates.UsageRecord.UsageRecord),
@@ -164,6 +167,25 @@ public class OfferingPricingSchemaTests
     }
 
     // ── Prove the measurement can fail ─────────────────────────────────────
+
+    // The provisional prices of the five function sizes (titan-ops features/ovc-function/design.md#function-billing): 85 d to the
+    // GiB-hour of the size plus the 210 MiB of the sandbox, in whole dong. Written here as constants on purpose, like the
+    // table above, and checked against the set of sizes the Domain names so a size without a price (or one nothing offers) fails.
+    [Fact]
+    public void SeededFunctionSizes_AreTheFiveSizes_AtTheProvisionalPrices()
+    {
+        (int MemoryMiB, decimal Price)[] approved = [(128, 28m), (256, 39m), (512, 60m), (1024, 102m), (2048, 187m)];
+        using var db = NewContext();
+        var seeded = db.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(FunctionSize))!
+            .GetSeedData()
+            .ToDictionary(row => (int)row["MemoryMiB"]!, row => ((Rate)row["PricePerHour"]!).PerUnit);
+
+        Assert.Equal(5, seeded.Count);
+        Assert.Equal(approved.Select(a => a.MemoryMiB), Titan.Domain.Aggregates.Function.Function.MemorySizesMiB);
+        Assert.Equal(Titan.Domain.Aggregates.Function.Function.MemorySizesMiB.OrderBy(m => m), seeded.Keys.OrderBy(m => m));
+        foreach (var (memoryMiB, price) in approved)
+            Assert.Equal(price, seeded[memoryMiB]);
+    }
 
     // A comparison that cannot come out negative proves nothing about the thing it compares. This
     // feeds the same reader a deliberately wrong expectation and asserts it is rejected — so a green
