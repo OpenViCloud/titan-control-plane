@@ -27,7 +27,8 @@ public partial class Function
 
     /// The next version, numbered after every version the function still has. Every version beyond the KeptVersions
     /// newest that neither runs nor is being deployed is discarded: no longer listed nor deployable, its zip and image
-    /// left to the cleanup job, which keeps the image while a kept version is on its digest (titan-ops features/ovc-function/design.md#code-storage).
+    /// left to the cleanup job, which keeps the image while a kept version is on its digest
+    /// (titan-ops features/ovc-function/design.md#code-storage).
     public FunctionVersion AddVersion(FunctionVersionSpec spec)
     {
         EnsureNotDeletedOrDeleting();
