@@ -47,6 +47,13 @@ public partial class Function
         return version;
     }
 
+    /// True when a version this function keeps, other than the given one, is on the same image digest. The registry names
+    /// an image by its content, so versions made from one zip on one runtime are one image: deleting it for a version
+    /// that is discarded would take it from the versions that are kept. A deleted function keeps no version
+    /// (titan-ops features/ovc-function/design.md#function-versions).
+    public bool HasKeptVersionOnImageOf(FunctionVersion version) =>
+        !IsDeleted && _versions.Any(v => v.Id != version.Id && !v.IsDiscarded && v.ImageDigest == version.ImageDigest);
+
     /// Removes a version whose zip and image the cleanup job has deleted. A kept version is refused: its code is still
     /// needed. A version this function does not have is already gone.
     public void ForgetCode(Guid versionId)
