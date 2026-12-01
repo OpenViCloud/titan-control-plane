@@ -475,7 +475,6 @@ public class FunctionServiceTests : IDisposable
     {
         Function function = Seed();
         FunctionVersion source = VersionWithZip(function, zip: [9, 8, 7]);
-        _registry.NextDigest = "sha256:" + new string('2', 64);
         UploadFunctionVersionCommand command = FromOf(function, source);
 
         UploadFunctionVersionCommandResult result = await Upload().HandleAsync(command);
@@ -484,7 +483,6 @@ public class FunctionServiceTests : IDisposable
         Assert.Equal([source.CodeKey], _store.Read);
         Assert.Equal([made.CodeKey], _store.Put);
         Assert.NotEqual(source.CodeKey, made.CodeKey);
-        Assert.NotEqual(source.ImageDigest, made.ImageDigest);
         Assert.Equal("python3.15", made.RuntimeName);
         Assert.Equal("main.handler", made.Handler);
         var packed = Assert.Single(_inspector.Packed);
@@ -716,24 +714,64 @@ public class FunctionServiceTests : IDisposable
     public async Task UploadFrom_AVersionThatIsCleanedUpLater_LeavesTheNewOnesZipAndImageWhole()
     {
         Function function = Seed();
-        _registry.NextDigest = "sha256:" + new string('1', 64);
         FunctionVersion source = VersionWithZip(function);
-        _registry.NextDigest = "sha256:" + new string('2', 64);
+        // The fake registry answers one digest for every push, as the real one does for one code on one runtime.
         Guid madeId = (await Upload().HandleAsync(FromOf(function, source))).VersionId;
-        _registry.NextDigest = "sha256:" + new string('3', 64);
         for (int i = 0; i < 4; i++)
         {
             VersionOn(function);
         }
         Assert.True(source.IsDiscarded);
+        FunctionVersion made = function.Versions.Single(v => v.Id == madeId);
+        Assert.Equal(source.ImageDigest, made.ImageDigest);
 
         await Cleanup().HandleAsync(new CleanFunctionCodeCommand());
 
-        FunctionVersion made = function.Versions.Single(v => v.Id == madeId);
         Assert.Equal([source.CodeKey], _store.Deleted);
-        Assert.Equal(["sha256:" + new string('1', 64)], _registry.DeletedImages);
+        Assert.Empty(_registry.DeletedImages);
         Assert.Contains(made.ImageDigest, _registry.Images);
         Assert.False(made.IsDiscarded);
+    }
+
+    [Fact]
+    public async Task Cleanup_KeepsAnImage_WhileAKeptVersionIsOnItsDigest()
+    {
+        Function function = Seed();
+        var digests = Enumerable.Range(1, 6).Select(i => "sha256:" + new string((char)('0' + i), 64)).ToList();
+        // Versions 1 and 2 share a digest (the same code), as do 3 and 4; 5 and 6 are alone. With six versions the oldest
+        // is discarded; version 2 still names the digest of version 1.
+        var spec = new[] { 0, 0, 2, 2, 4, 5 };
+        var versions = new List<FunctionVersion>();
+        foreach (int d in spec)
+        {
+            _registry.NextDigest = digests[d];
+            versions.Add(VersionOn(function));
+        }
+        Assert.True(versions[0].IsDiscarded);
+        Assert.Equal(versions[0].ImageDigest, versions[1].ImageDigest);
+
+        await Cleanup().HandleAsync(new CleanFunctionCodeCommand());
+
+        Assert.Equal([versions[0].CodeKey], _store.Deleted);
+        Assert.Empty(_registry.DeletedImages);
+        Assert.Contains(versions[1].ImageDigest, _registry.Images);
+    }
+
+    [Fact]
+    public async Task Cleanup_OfADeletedFunction_DeletesTheImageItsVersionsShare()
+    {
+        Function function = Seed();
+        FunctionVersion first = VersionOn(function);
+        FunctionVersion second = VersionOn(function);
+        Assert.Equal(first.ImageDigest, second.ImageDigest);
+        function.Delete();
+
+        await Cleanup().HandleAsync(new CleanFunctionCodeCommand());
+
+        Assert.Equal([first.CodeKey, second.CodeKey], _store.Deleted);
+        Assert.Contains(first.ImageDigest, _registry.DeletedImages);
+        Assert.DoesNotContain(first.ImageDigest, _registry.Images);
+        Assert.Empty(function.Versions);
     }
 
     [Fact]
@@ -1205,7 +1243,12 @@ public class FunctionServiceTests : IDisposable
     public async Task Cleanup_RemovesTheZipAndImage_OfDiscardedVersions_AndOfDeletedFunctions_ThenTheirRows()
     {
         Function live = Seed();
-        List<FunctionVersion> versions = Enumerable.Range(0, 6).Select(_ => VersionOn(live)).ToList();
+        List<FunctionVersion> versions = Enumerable.Range(0, 6).Select(i =>
+        {
+            _registry.NextDigest = "sha256:" + new string((char)('a' + i), 64);
+            return VersionOn(live);
+        }).ToList();
+        _registry.NextDigest = "sha256:" + new string('9', 64);
         Function gone = Seed(TestFunctions.AFunction(_tenantId, name: "gone"));
         FunctionVersion goneVersion = VersionOn(gone);
         gone.Delete();
@@ -1213,7 +1256,7 @@ public class FunctionServiceTests : IDisposable
         await Cleanup().HandleAsync(new CleanFunctionCodeCommand());
 
         Assert.Equal([versions[0].CodeKey, goneVersion.CodeKey], _store.Deleted);
-        Assert.Equal(2, _registry.DeletedImages.Count);
+        Assert.Equal([versions[0].ImageDigest, goneVersion.ImageDigest], _registry.DeletedImages);
         Assert.Equal(5, live.Versions.Count);
         Assert.DoesNotContain(live.Versions, v => v.Id == versions[0].Id);
         Assert.Empty(gone.Versions);

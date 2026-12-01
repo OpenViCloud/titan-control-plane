@@ -108,7 +108,8 @@ public partial class Function : IAggregateRoot
     public bool IsReconcilable => ExternalId != null && Status != FunctionStatus.Deleted;
 
     /// The versions whose zip and image the cleanup job removes: the discarded ones, or every one of a deleted function
-    /// (titan-ops features/ovc-function/design.md#code-storage).
+    /// (titan-ops features/ovc-function/design.md#code-storage). An image goes only when no kept version is on its digest
+    /// (HasKeptVersionOnImageOf).
     public IEnumerable<FunctionVersion> VersionsToClean
     {
         get

@@ -16,7 +16,8 @@ public interface IFunctionImageRegistry
 
     Task<bool> HasFunctionImageAsync(Guid tenantId, Guid functionId, string digest, CancellationToken ct);
 
-    /// Deletes the manifest; one already gone is not an error.
+    /// Deletes the manifest; one already gone is not an error. The registry names an image by its content, so this takes it
+    /// from every version of the function on that digest: the caller asks Function.HasKeptVersionOnImageOf first.
     Task DeleteFunctionImageAsync(Guid tenantId, Guid functionId, string digest, CancellationToken ct);
 
     /// The name the function cluster's kubelets pull: "<pull host>/fn/<tenantId>/<functionId>@<digest>".

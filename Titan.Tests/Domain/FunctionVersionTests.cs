@@ -42,6 +42,48 @@ public class FunctionVersionTests
         Assert.Equal(2, function.VersionsToClean.Count());
     }
 
+    // The registry names an image by its content: versions made from one zip on one runtime are one image.
+    private static FunctionVersion WithDigest(Function function, string digest) =>
+        function.AddVersion(TestFunctions.Spec(function, digest: "sha256:" + new string(digest[0], 64)));
+
+    [Fact]
+    public void AnImage_IsInUse_ByAKeptVersionOnTheSameDigest_NotByADiscardedOne_NorByAnotherDigest()
+    {
+        Function function = TestFunctions.AFunction();
+        FunctionVersion first = WithDigest(function, "a");
+        FunctionVersion sameImage = WithDigest(function, "a");
+        FunctionVersion other = WithDigest(function, "b");
+
+        Assert.True(function.HasKeptVersionOnImageOf(first));
+        Assert.True(function.HasKeptVersionOnImageOf(sameImage));
+        Assert.False(function.HasKeptVersionOnImageOf(other));
+        for (int i = 0; i < 4; i++) WithDigest(function, "c");
+        Assert.True(first.IsDiscarded && sameImage.IsDiscarded);
+        // Both on digest a are discarded now: neither is a kept version on the image of the other.
+        Assert.False(function.HasKeptVersionOnImageOf(first));
+        Assert.False(function.HasKeptVersionOnImageOf(sameImage));
+    }
+
+    [Fact]
+    public void AVersionAloneOnItsDigest_HasNoKeptVersionOnItsImage()
+    {
+        Function function = TestFunctions.AFunction();
+        FunctionVersion only = WithDigest(function, "a");
+
+        Assert.False(function.HasKeptVersionOnImageOf(only));
+    }
+
+    [Fact]
+    public void ADeletedFunction_KeepsNoVersion_SoNoImageIsInUse()
+    {
+        Function function = TestFunctions.AFunction();
+        FunctionVersion first = WithDigest(function, "a");
+        WithDigest(function, "a");
+        function.Delete();
+
+        Assert.False(function.HasKeptVersionOnImageOf(first));
+    }
+
     [Fact]
     public void TheRunningVersion_IsKept_ThoughOlderThanTheFiveNewest()
     {
