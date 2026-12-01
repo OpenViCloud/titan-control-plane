@@ -1,6 +1,8 @@
+using System.Text.Json;
 using FastEndpoints;
 using FluentValidation;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Titan.Application.Commands.Billing.UsageRecord;
 using Titan.Application.Commands.Billing.UsageRecord.Contracts;
 
@@ -8,7 +10,12 @@ namespace Titan.Infrastructure.Endpoints.Internal;
 
 // The worker's instance counts for one function cluster, sent every minute (titan-ops features/ovc-function/design.md#function-billing).
 // Not an observation and not the end of a request: it changes no resource's status. 204 also when nothing was written.
-public class RecordFunctionUsageEndpoint(RecordFunctionUsageCommandHandler handler, IConfiguration config)
+//
+// A count is read on its own: one the control plane cannot read (an id missing, empty or not a Guid, no memory, a negative
+// or missing count) is left out and the rest of the batch is stored, so one bad pod does not cost every function its
+// minute. Only a batch with no time or no list is refused whole.
+public class RecordFunctionUsageEndpoint(
+    RecordFunctionUsageCommandHandler handler, IConfiguration config, ILogger<RecordFunctionUsageEndpoint> logger)
     : Endpoint<RecordFunctionUsageBody>
 {
     public override void Configure()
@@ -34,23 +41,82 @@ public class RecordFunctionUsageEndpoint(RecordFunctionUsageCommandHandler handl
             return;
         }
 
-        // The validator has refused every null below.
+        string clusterId = Route<string>("clusterId")!;
         var counts = new List<FunctionUsageInstances>();
-        foreach (FunctionUsageInstancesBody count in body.Instances!)
+        int leftOut = 0;
+        // The validator has refused a null list.
+        foreach (JsonElement item in body.Instances!)
         {
-            counts.Add(new FunctionUsageInstances(count.FunctionId!.Value, count.TenantId!.Value, count.MemoryMiB!.Value, count.Instances!.Value));
+            FunctionUsageInstances? count = CountOf(item);
+            if (count == null)
+            {
+                leftOut++;
+                continue;
+            }
+            counts.Add(count);
         }
-        await handler.HandleAsync(
-            new RecordFunctionUsageCommand(Route<string>("clusterId")!, body.SampledAt!.Value, counts), ct);
+        if (leftOut > 0)
+        {
+            logger.LogWarning("Function usage of cluster {ClusterId}: {LeftOut} of {Total} counts could not be read and were left out",
+                clusterId, leftOut, body.Instances!.Count);
+        }
+
+        await handler.HandleAsync(new RecordFunctionUsageCommand(clusterId, body.SampledAt!.Value, counts), ct);
         await SendNoContentAsync(ct);
+    }
+
+    // Null when the count cannot be read. A zero count is read and left out by the handler.
+    private static FunctionUsageInstances? CountOf(JsonElement item)
+    {
+        if (item.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+        Guid? functionId = IdOf(item, "functionId");
+        Guid? tenantId = IdOf(item, "tenantId");
+        int? memoryMiB = NumberOf(item, "memoryMiB");
+        int? instances = NumberOf(item, "instances");
+        if (functionId == null || tenantId == null || memoryMiB == null || instances == null)
+        {
+            return null;
+        }
+        if (memoryMiB.Value <= 0 || instances.Value < 0)
+        {
+            return null;
+        }
+        return new FunctionUsageInstances(functionId.Value, tenantId.Value, memoryMiB.Value, instances.Value);
+    }
+
+    private static Guid? IdOf(JsonElement item, string name)
+    {
+        if (!item.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+        if (!Guid.TryParse(value.GetString(), out Guid id) || id == Guid.Empty)
+        {
+            return null;
+        }
+        return id;
+    }
+
+    private static int? NumberOf(JsonElement item, string name)
+    {
+        if (!item.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.Number)
+        {
+            return null;
+        }
+        if (!value.TryGetInt32(out int number))
+        {
+            return null;
+        }
+        return number;
     }
 }
 
-// The worker's JSON body; the command additionally carries the route's cluster. Every field is nullable so a missing one
-// reaches the validator instead of binding as 0.
-public record RecordFunctionUsageBody(DateTimeOffset? SampledAt, List<FunctionUsageInstancesBody>? Instances);
-
-public record FunctionUsageInstancesBody(Guid? FunctionId, Guid? TenantId, int? MemoryMiB, int? Instances);
+// The worker's JSON body; the command additionally carries the route's cluster. The counts stay JSON so each is read on its
+// own: a typed list would refuse the whole body for one id that is not a Guid.
+public record RecordFunctionUsageBody(DateTimeOffset? SampledAt, List<JsonElement>? Instances);
 
 public class RecordFunctionUsageValidator : Validator<RecordFunctionUsageBody>
 {
@@ -58,13 +124,5 @@ public class RecordFunctionUsageValidator : Validator<RecordFunctionUsageBody>
     {
         RuleFor(b => b.SampledAt).NotNull();
         RuleFor(b => b.Instances).NotNull();
-        RuleForEach(b => b.Instances).NotNull().ChildRules(count =>
-        {
-            count.RuleFor(c => c.FunctionId).NotNull().NotEqual(Guid.Empty);
-            count.RuleFor(c => c.TenantId).NotNull().NotEqual(Guid.Empty);
-            count.RuleFor(c => c.MemoryMiB).NotNull().GreaterThan(0);
-            // A zero count is read and left out by the handler, so a stray one does not cost every function its minute.
-            count.RuleFor(c => c.Instances).NotNull().GreaterThanOrEqualTo(0);
-        });
     }
 }
