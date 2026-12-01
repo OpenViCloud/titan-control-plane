@@ -1183,7 +1183,7 @@ public class InternalCallbackHostTests(InternalCallbackHostTests.CallbackHostFac
         Assert.Empty(await StoredUsageAsync(functionId));
     }
 
-    // Without JSON, the time of the count or its list there is nothing to place: the batch is refused whole.
+    // A body that is not JSON, or has no time or no list, has nothing to place: the batch is refused whole.
     [Theory]
     [InlineData("""{"instances":[]}""")]
     [InlineData("""{"sampledAt":"2026-11-30T09:06:00Z"}""")]

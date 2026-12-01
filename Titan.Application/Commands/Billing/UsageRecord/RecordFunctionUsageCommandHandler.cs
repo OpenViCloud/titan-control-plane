@@ -9,11 +9,6 @@ namespace Titan.Application.Commands.Billing.UsageRecord;
 // resource's status and reads no function: the count is what the cluster held, and it is billed whatever became of the
 // function after (the meter names it when its row is still there). A cluster that is not the function cluster is
 // CLUSTER_NOT_FOUND, like every route the worker of a function cluster calls. Authenticated by X-Internal-Token at the endpoint.
-//
-// Every batch handled here, an empty one too, is a success of the FunctionUsage row of core.meter_ticks, so /healthz/meters
-// goes Unhealthy when the worker's count stops (titan-ops features/billing/metering/design.md#meter-liveness). The row is
-// written by the first such batch, not by a migration: an env where no batch has ever been accepted has none and stays
-// Healthy.
 public class RecordFunctionUsageCommandHandler(
     IFunctionUsageStore store, FunctionClusterOptions clusters, IMeterTicks ticks, TimeProvider clock)
 {
