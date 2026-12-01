@@ -357,7 +357,7 @@ public class RecordFunctionUsageCommandHandlerTests
     }
 
     [Fact]
-    public async Task AnEmptyBatch_WritesNothing_AndIsNotAnError()
+    public async Task AnEmptyBatch_WritesNoSample_AndIsNotAnError()
     {
         await Handler().HandleAsync(new RecordFunctionUsageCommand("fn-dev", At, []));
 

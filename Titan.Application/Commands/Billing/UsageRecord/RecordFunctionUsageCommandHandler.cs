@@ -12,7 +12,7 @@ namespace Titan.Application.Commands.Billing.UsageRecord;
 //
 // Every batch, an empty one too, is a success of the FunctionUsage row of core.meter_ticks, so /healthz/meters goes Unhealthy
 // when the worker's count stops (titan-ops features/billing/metering/design.md#meter-liveness). The row is written by the
-// first batch, not by a migration: an env with no function cluster running never has one and stays Healthy.
+// first batch, not by a migration: an env where no function cluster has ever sent a batch has none and stays Healthy.
 public class RecordFunctionUsageCommandHandler(
     IFunctionUsageStore store, FunctionClusterOptions clusters, IMeterTicks ticks, TimeProvider clock)
 {

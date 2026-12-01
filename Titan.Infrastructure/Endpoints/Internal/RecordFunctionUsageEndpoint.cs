@@ -11,9 +11,9 @@ namespace Titan.Infrastructure.Endpoints.Internal;
 // The worker's instance counts for one function cluster, sent every minute (titan-ops features/ovc-function/design.md#function-billing).
 // Not an observation and not the end of a request: it changes no resource's status. 204 also when nothing was written.
 //
-// A count is read on its own: one the control plane cannot read (an id missing, empty or not a Guid, no memory, a negative
-// or missing count) is left out and the rest of the batch is stored, so one bad pod does not cost every function its
-// minute. Only a batch with no time or no list is refused whole.
+// A count is read on its own: one the control plane cannot read (not an object; an id missing, empty, all zeros or not a
+// Guid; no memory; a negative or missing count) is left out and the rest of the batch is stored, so one bad pod does not
+// cost every function its minute. Only a batch with no time or no list is refused whole.
 public class RecordFunctionUsageEndpoint(
     RecordFunctionUsageCommandHandler handler, IConfiguration config, ILogger<RecordFunctionUsageEndpoint> logger)
     : Endpoint<RecordFunctionUsageBody>

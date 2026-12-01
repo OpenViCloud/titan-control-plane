@@ -105,7 +105,7 @@ public class FunctionUsageDbTests(PostgresFixture pg)
     public async Task TheMeter_BillsAClosedBucketFromRealSamples_AsAFunctionRecord_ThroughRawSql_AndASecondTickIsANoOp()
     {
         Function function = Function.Create(Guid.NewGuid(), "fn-db", "metered");
-        DateTimeOffset tick = new(2099, 1, 1, 9, 10, 4, TimeSpan.Zero);        // a bucket no other test fills
+        DateTimeOffset tick = new(2099, 1, 1, 9, 10, 4, TimeSpan.Zero);        // an hour no other test fills
         DateTimeOffset bucket = new(2099, 1, 1, 9, 0, 0, TimeSpan.Zero);
         await using (TitanDbContext db = pg.NewDbContext())
         {
