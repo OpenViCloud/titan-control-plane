@@ -22,7 +22,8 @@ namespace Titan.Application.Commands.Compute.Function;
 // The code is a zip the customer sends, or the zip of a kept version of the same function (FromVersionId, titan-ops
 // features/ovc-function/design.md#function-versions): read back from the bucket and taken through the same steps, so the
 // new version has its own zip, its own image and its own row of the cleanup job, whatever becomes of the source. Only the
-// code, with the runtime and the handler that go with it, comes from the source; the rest is what the request says.
+// code comes from the source, and with it the runtime and the handler unless the request names them; the rest is what
+// the request says.
 public class UploadFunctionVersionCommandHandler(
     IFunctionRepository repo,
     IFunctionSecretRepository secrets,

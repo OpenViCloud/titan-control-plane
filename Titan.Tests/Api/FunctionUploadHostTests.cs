@@ -175,7 +175,7 @@ public class FunctionUploadHostTests(FunctionUploadHostTests.FunctionHostFactory
         JsonElement properties = form.GetProperty("properties");
         Assert.Equal("#/components/schemas/UploadFunctionVersionConfig", properties.GetProperty("config").GetProperty("$ref").GetString());
         Assert.Equal(("string", "binary"), (properties.GetProperty("code").GetProperty("type").GetString(), properties.GetProperty("code").GetProperty("format").GetString()));
-        // The code part is optional since FN-17: a form names a version to take the code from instead.
+        // The code part is optional: a form names a version to take the code from instead.
         Assert.Equal(["config"], form.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Order().ToArray());
         Assert.True(operation.GetProperty("requestBody").GetProperty("required").GetBoolean());
         JsonElement config = spec.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("UploadFunctionVersionConfig").GetProperty("properties");

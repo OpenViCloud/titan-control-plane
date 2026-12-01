@@ -468,7 +468,7 @@ public class FunctionServiceTests : IDisposable
         Assert.Single(function.Versions);
     }
 
-    // ── upload from a kept version (FN-17) ──
+    // ── upload from a kept version ──
 
     [Fact]
     public async Task UploadFrom_AKeptVersion_ReadsItsZipFromTheBucket_AndMakesAVersionOfItsOwn_OnItsRuntimeAndHandler()
