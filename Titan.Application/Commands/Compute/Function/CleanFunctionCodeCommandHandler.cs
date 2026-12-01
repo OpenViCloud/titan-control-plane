@@ -11,10 +11,10 @@ namespace Titan.Application.Commands.Compute.Function;
 // discarded version, and of every version of a deleted function, then the version's row. A version's zip is its own; its
 // image is not necessarily: the registry names an image by its content, so versions made from one zip on one runtime are
 // one image, and it stays while a kept version is on it (Function.HasKeptVersionOnImageOf; an upload of the same code that
-// lands after the function was loaded and before the delete is a race accepted, titan-ops features/ovc-function/design.md#debts). The two
-// deletes run outside any lock and are idempotent; the row goes last, under the function's lock, so a version whose zip
-// or image could not be deleted keeps its row and the next pass tries again. One version's failure does not stop the
-// others.
+// lands after the function was loaded and before the delete is a race accepted, titan-ops
+// features/ovc-function/design.md#debts). The two deletes run outside any lock and are idempotent; the row goes last,
+// under the function's lock, so a version whose zip or image could not be deleted keeps its row and the next pass tries
+// again. One version's failure does not stop the others.
 public class CleanFunctionCodeCommandHandler(
     IFunctionRepository repo,
     IFunctionCodeStore codeStore,
