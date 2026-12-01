@@ -20,7 +20,8 @@ public class UploadFunctionVersionConfigValidator : Validator<UploadFunctionVers
 
     public UploadFunctionVersionConfigValidator()
     {
-        RuleFor(x => x.Runtime).NotEmpty().WithMessage("'runtime' is required.");
+        // A form with a zip has no version to take the runtime from; the form that names one may leave it out.
+        RuleFor(x => x.Runtime).NotEmpty().WithMessage("'runtime' is required.").When(x => x.FromVersionId == null);
         RuleFor(x => x.Handler!)
             .MaximumLength(HandlerMaxLength)
             .Matches(HandlerShape).WithMessage("'handler' is \"module.function\".")

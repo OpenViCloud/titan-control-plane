@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Titan.Application.Abstractions;
@@ -18,7 +19,7 @@ namespace Titan.Tests.Services;
 // OVC Function at the handler (titan-ops features/ovc-function/design.md#function-lifecycle): create with its quota,
 // upload through the inspector, the bucket and the registry before the row, the deploy gate, delete, the worker's
 // report and observation, the reads, and the cleanup job. The fake repository hands out the same objects to every read.
-public class FunctionServiceTests
+public class FunctionServiceTests : IDisposable
 {
     private const string FnDev = TestFunctions.Cluster;
     private static readonly DateTimeOffset Today = new(2026, 11, 28, 9, 0, 0, TimeSpan.Zero);
@@ -72,6 +73,44 @@ public class FunctionServiceTests
         _registry.Images.Add(version.ImageDigest);
         return version;
     }
+
+    private readonly List<string> _workDirs = [];
+
+    public void Dispose()
+    {
+        foreach (string dir in _workDirs.Where(Directory.Exists))
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    // The upload's own temporary directory, which the endpoint makes and removes; here the test removes it.
+    private string WorkDir()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "titan-from-version-" + Guid.NewGuid().ToString("N"));
+        _workDirs.Add(dir);
+        return dir;
+    }
+
+    // A kept version whose zip the bucket holds, and whose recorded SHA-256 is that zip's own.
+    private FunctionVersion VersionWithZip(Function function, byte[]? zip = null, int memoryMiB = 256,
+        IReadOnlyDictionary<string, string>? env = null, string? schedule = null)
+    {
+        zip ??= [1, 2, 3, 4, 5];
+        FunctionVersion version = function.AddVersion(TestFunctions.Spec(function, runtimeId: _python.Id, runtimeName: _python.Name,
+            runtimeImage: _python.Image, digest: _registry.NextDigest, memoryMiB: memoryMiB, env: env, schedule: schedule,
+            codeSha256: "sha256:" + Convert.ToHexStringLower(SHA256.HashData(zip))));
+        _registry.Images.Add(version.ImageDigest);
+        _store.Zips[version.CodeKey] = zip;
+        return version;
+    }
+
+    // The code of a kept version, and the version's own configuration: the defaults of an upload, nothing named.
+    private UploadFunctionVersionCommand FromOf(Function function, FunctionVersion source) => FromIdOf(function, source.Id);
+
+    private UploadFunctionVersionCommand FromIdOf(Function function, Guid sourceId) =>
+        new(function.Id, null, null, 256, 30, null, WorkDir(), new Dictionary<string, string>(),
+            new Dictionary<string, UploadFunctionSecretRef>(), null, sourceId);
 
     private CreateFunctionCommandHandler Create() => new(_repo, Clusters, _currentUser.Object);
 
@@ -427,6 +466,285 @@ public class FunctionServiceTests
         AssertNothingWritten(function);
         await Upload().HandleAsync(fits);
         Assert.Single(function.Versions);
+    }
+
+    // ── upload from a kept version (FN-17) ──
+
+    [Fact]
+    public async Task UploadFrom_AKeptVersion_ReadsItsZipFromTheBucket_AndMakesAVersionOfItsOwn_OnItsRuntimeAndHandler()
+    {
+        Function function = Seed();
+        FunctionVersion source = VersionWithZip(function, zip: [9, 8, 7]);
+        _registry.NextDigest = "sha256:" + new string('2', 64);
+        UploadFunctionVersionCommand command = FromOf(function, source);
+
+        UploadFunctionVersionCommandResult result = await Upload().HandleAsync(command);
+
+        FunctionVersion made = Assert.Single(function.Versions, v => v.Id == result.VersionId);
+        Assert.Equal([source.CodeKey], _store.Read);
+        Assert.Equal([made.CodeKey], _store.Put);
+        Assert.NotEqual(source.CodeKey, made.CodeKey);
+        Assert.NotEqual(source.ImageDigest, made.ImageDigest);
+        Assert.Equal("python3.15", made.RuntimeName);
+        Assert.Equal("main.handler", made.Handler);
+        var packed = Assert.Single(_inspector.Packed);
+        Assert.Equal(Path.Combine(command.WorkDir, "code.zip"), packed.ZipPath);
+        Assert.Equal(FunctionCodeLanguage.Python, packed.Language);
+        Assert.Equal("main.handler", packed.Handler);
+        Assert.Equal(new byte[] { 9, 8, 7 }, await File.ReadAllBytesAsync(packed.ZipPath));
+        Assert.Equal(2, function.Versions.Count);
+        Assert.Equal(1, _repo.Saves);
+    }
+
+    [Fact]
+    public async Task UploadFrom_TakesOnlyTheCode_TheConfigurationIsWhatTheRequestSays()
+    {
+        Function function = Seed();
+        FunctionVersion source = VersionWithZip(function, memoryMiB: 512, env: new Dictionary<string, string> { ["A"] = "1" },
+            schedule: "* * * * *");
+
+        await Upload().HandleAsync(FromOf(function, source) with { Env = new Dictionary<string, string> { ["B"] = "2" } });
+
+        FunctionVersion made = function.Versions.Single(v => v.Id != source.Id);
+        Assert.Equal(256, made.MemoryMiB);
+        Assert.Equal(new Dictionary<string, string> { ["B"] = "2" }, made.Env);
+        Assert.Null(made.Schedule);
+        Assert.Empty(made.SecretRefs);
+    }
+
+    [Fact]
+    public async Task UploadFrom_PinsTheSecretsOfTheRequest_ToTheirNewestNumber_NotTheOnesOfTheSource()
+    {
+        Function function = Seed();
+        SecretOfTheTenant(versions: 2);
+        FunctionVersion source = VersionWithZip(function);
+
+        await Upload().HandleAsync(FromOf(function, source) with
+        {
+            Secrets = new Dictionary<string, UploadFunctionSecretRef> { ["DB"] = new UploadFunctionSecretRef("DB_PASSWORD", null) },
+        });
+
+        FunctionSecretRef pinned = Assert.Single(function.Versions.Single(v => v.Id != source.Id).SecretRefs);
+        Assert.Equal(("DB", "DB_PASSWORD", 2), (pinned.EnvName, pinned.SecretName, pinned.Version));
+    }
+
+    [Fact]
+    public async Task UploadFrom_WithARuntimeAndAHandlerOfItsOwn_TakesThem_NotTheSources()
+    {
+        Function function = Seed();
+        FunctionRuntime newer = Runtime("python3.16", new DateOnly(2032, 10, 31), availableIn: FnDev);
+        _runtimes = new FakeFunctionRuntimeRepository(_python, newer, Runtime("go", null, availableIn: FnDev));
+        FunctionVersion source = VersionWithZip(function);
+
+        await Upload().HandleAsync(FromOf(function, source) with { Runtime = "python3.16", Handler = "app.run" });
+
+        FunctionVersion made = function.Versions.Single(v => v.Id != source.Id);
+        Assert.Equal(("python3.16", newer.Image, "app.run"), (made.RuntimeName, made.RuntimeImage, made.Handler));
+        Assert.Equal(["python3.16"], _registry.RuntimeCopies);
+    }
+
+    public static TheoryData<string> SourcesThatAreNotKept() => new() { "unknown", "of another function", "discarded" };
+
+    [Theory]
+    [MemberData(nameof(SourcesThatAreNotKept))]
+    public async Task UploadFrom_AVersionThatIsNotKept_OrNotThisFunctions_IsVersionNotFound_AndTouchesNothing(string which)
+    {
+        Function function = Seed();
+        Guid sourceId = Guid.NewGuid();
+        switch (which)
+        {
+            case "of another function":
+                sourceId = VersionWithZip(Seed(TestFunctions.AFunction(_tenantId, name: "other"))).Id;
+                break;
+            case "discarded":
+                List<FunctionVersion> six = Enumerable.Range(0, 6).Select(_ => VersionWithZip(function)).ToList();
+                Assert.True(six[0].IsDiscarded);
+                sourceId = six[0].Id;
+                break;
+        }
+        int versions = function.Versions.Count;
+        _store.Read.Clear();
+        _store.Put.Clear();
+        _registry.RuntimeCopies.Clear();
+        UploadFunctionVersionCommand command = FromIdOf(function, sourceId);
+
+        var e = await Assert.ThrowsAsync<NotFoundException>(() => Upload().HandleAsync(command));
+
+        Assert.Equal("FUNCTION_VERSION_NOT_FOUND", e.Code);
+        Assert.Empty(_store.Read);
+        Assert.Empty(_store.Put);
+        Assert.Empty(_registry.RuntimeCopies);
+        Assert.Empty(_inspector.Packed);
+        Assert.Equal(versions, function.Versions.Count);
+    }
+
+    [Fact]
+    public async Task UploadFrom_AVersionOfAnotherTenantsFunction_IsVersionNotFound()
+    {
+        Function function = Seed();
+        FunctionVersion foreign = VersionWithZip(Seed(TestFunctions.AFunction()));
+
+        var e = await Assert.ThrowsAsync<NotFoundException>(() => Upload().HandleAsync(FromOf(function, foreign)));
+
+        Assert.Equal("FUNCTION_VERSION_NOT_FOUND", e.Code);
+        Assert.Empty(_store.Read);
+        Assert.Empty(function.Versions);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UploadFrom_WhenTheBucketCannotGiveTheZip_Is503_AndWritesNothing(bool theBucketDoesNotAnswer)
+    {
+        Function function = Seed();
+        FunctionVersion source = VersionWithZip(function);
+        if (theBucketDoesNotAnswer)
+        {
+            _store.GetFails = true;
+        }
+        else
+        {
+            _store.Zips.Remove(source.CodeKey);
+        }
+        int versions = function.Versions.Count;
+
+        var e = await Assert.ThrowsAsync<ServiceUnavailableException>(() => Upload().HandleAsync(FromOf(function, source)));
+
+        Assert.Equal("FUNCTION_ARTIFACT_UNAVAILABLE", e.Code);
+        Assert.Empty(_store.Put);
+        Assert.Empty(_inspector.Packed);
+        Assert.Equal(versions, function.Versions.Count);
+    }
+
+    [Fact]
+    public async Task UploadFrom_AZipThatIsNoMoreTheOneRecorded_Is503_BeforeItIsPacked()
+    {
+        Function function = Seed();
+        FunctionVersion source = VersionWithZip(function, zip: [1, 2, 3]);
+        _store.Zips[source.CodeKey] = [1, 2, 4];
+
+        var e = await Assert.ThrowsAsync<ServiceUnavailableException>(() => Upload().HandleAsync(FromOf(function, source)));
+
+        Assert.Equal("FUNCTION_ARTIFACT_UNAVAILABLE", e.Code);
+        Assert.Empty(_inspector.Packed);
+        Assert.Empty(_store.Put);
+        Assert.Empty(_registry.Images.Except([source.ImageDigest]));
+        Assert.Single(function.Versions);
+    }
+
+    [Fact]
+    public async Task UploadFrom_OnARuntimePastItsSupportDate_IsNotUsable_BeforeTheBucketIsRead()
+    {
+        Function function = Seed();
+        FunctionVersion source = VersionWithZip(function);
+        _clock.Now = new DateTimeOffset(2031, 11, 1, 0, 0, 0, TimeSpan.Zero);
+
+        var e = await Assert.ThrowsAsync<BusinessException>(() => Upload().HandleAsync(FromOf(function, source)));
+
+        Assert.Equal("FUNCTION_RUNTIME_NOT_USABLE", e.Code);
+        Assert.Empty(_store.Read);
+        Assert.Single(function.Versions);
+    }
+
+    [Fact]
+    public async Task UploadFrom_ASecretTheTenantHasNot_Is422_BeforeTheBucketIsRead()
+    {
+        Function function = Seed();
+        FunctionVersion source = VersionWithZip(function);
+
+        var e = await Assert.ThrowsAsync<BusinessException>(() => Upload().HandleAsync(FromOf(function, source) with
+        {
+            Secrets = new Dictionary<string, UploadFunctionSecretRef> { ["DB"] = new UploadFunctionSecretRef("NO_SUCH", null) },
+        }));
+
+        Assert.Equal("FUNCTION_SECRET_NOT_FOUND", e.Code);
+        Assert.Empty(_store.Read);
+        Assert.Single(function.Versions);
+    }
+
+    [Fact]
+    public async Task UploadFrom_ACodeTheInspectorRefuses_IsCodeInvalid_AndWritesNothing()
+    {
+        Function function = Seed();
+        FunctionVersion source = VersionWithZip(function);
+        _inspector.Refusal = "The zip has no bootstrap.";
+
+        var e = await Assert.ThrowsAsync<BusinessException>(() =>
+            Upload().HandleAsync(FromOf(function, source) with { Runtime = "go", Handler = null }));
+
+        Assert.Equal("FUNCTION_CODE_INVALID", e.Code);
+        Assert.Empty(_store.Put);
+        Assert.Single(function.Versions);
+    }
+
+    [Fact]
+    public async Task UploadFrom_ADeletingFunction_IsInvalidStatus_BeforeTheBucketIsRead()
+    {
+        Function function = Seed();
+        FunctionVersion source = VersionWithZip(function);
+        function.Running();
+        function.Delete();
+
+        var e = await Assert.ThrowsAsync<BusinessException>(() => Upload().HandleAsync(FromOf(function, source)));
+
+        Assert.Equal("INVALID_STATUS", e.Code);
+        Assert.Empty(_store.Read);
+    }
+
+    [Fact]
+    public async Task UploadFrom_AVersionThatIsCleanedUpLater_LeavesTheNewOnesZipAndImageWhole()
+    {
+        Function function = Seed();
+        _registry.NextDigest = "sha256:" + new string('1', 64);
+        FunctionVersion source = VersionWithZip(function);
+        _registry.NextDigest = "sha256:" + new string('2', 64);
+        Guid madeId = (await Upload().HandleAsync(FromOf(function, source))).VersionId;
+        _registry.NextDigest = "sha256:" + new string('3', 64);
+        for (int i = 0; i < 4; i++)
+        {
+            VersionOn(function);
+        }
+        Assert.True(source.IsDiscarded);
+
+        await Cleanup().HandleAsync(new CleanFunctionCodeCommand());
+
+        FunctionVersion made = function.Versions.Single(v => v.Id == madeId);
+        Assert.Equal([source.CodeKey], _store.Deleted);
+        Assert.Equal(["sha256:" + new string('1', 64)], _registry.DeletedImages);
+        Assert.Contains(made.ImageDigest, _registry.Images);
+        Assert.False(made.IsDiscarded);
+    }
+
+    [Fact]
+    public async Task Upload_WithBothTheZipAndASourceVersion_OrWithNeither_Is400_AndWritesNothing()
+    {
+        Function function = Seed();
+        FunctionVersion source = VersionWithZip(function);
+        UploadFunctionVersionCommand both = UploadOf(function) with { FromVersionId = source.Id };
+        UploadFunctionVersionCommand neither = UploadOf(function) with { ZipPath = null };
+        _store.Read.Clear();
+
+        foreach (UploadFunctionVersionCommand command in new[] { both, neither })
+        {
+            var e = await Assert.ThrowsAsync<BadRequestException>(() => Upload().HandleAsync(command));
+            Assert.Equal("VALIDATION_ERROR", e.Code);
+        }
+
+        Assert.Empty(_store.Read);
+        Assert.Empty(_store.Put);
+        Assert.Empty(_inspector.Packed);
+        Assert.Single(function.Versions);
+    }
+
+    [Fact]
+    public async Task Upload_OfAZip_NeedsARuntime_AndFromAVersion_DoesNot()
+    {
+        Function function = Seed();
+
+        var e = await Assert.ThrowsAsync<BadRequestException>(() => Upload().HandleAsync(UploadOf(function) with { Runtime = null }));
+
+        Assert.Equal("VALIDATION_ERROR", e.Code);
+        Assert.Empty(function.Versions);
     }
 
     // ── deploy ──

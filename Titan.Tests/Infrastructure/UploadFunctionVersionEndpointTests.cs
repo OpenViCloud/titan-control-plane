@@ -88,6 +88,42 @@ public sealed class UploadFunctionVersionEndpointTests : IDisposable
         Assert.Equal("VALIDATION_ERROR", e.Code);
     }
 
+    [Fact]
+    public async Task AFormWithAFromVersionIdAndNoCodePart_GivesTheConfig_AndWritesNoZip()
+    {
+        Guid source = Guid.NewGuid();
+        HttpRequest request = await FormOf($$"""{"fromVersionId":"{{source}}","memoryMiB":512}""", null);
+
+        UploadFunctionVersionConfig config = await UploadFunctionVersionEndpoint.ReadFormAsync(request, ZipPath, default);
+
+        Assert.Equal(source, config.FromVersionId);
+        Assert.Null(config.Runtime);
+        Assert.Equal(512, config.MemoryMiB);
+        Assert.False(File.Exists(ZipPath));
+    }
+
+    [Theory]
+    [InlineData(true, """{"runtime":"go","fromVersionId":"7b1a9c3e-4d2f-4a8e-9f10-2c3d4e5f6a7b"}""")] // the zip and a source
+    [InlineData(false, """{"fromVersionId":"not-a-guid"}""")]
+    [InlineData(false, """{"runtime":"go"}""")] // neither
+    public async Task AFormThatNamesNotExactlyOneSourceOfCode_Is400(bool hasCode, string config)
+    {
+        HttpRequest request = await FormOf(config, hasCode ? [1] : null);
+
+        var e = await Assert.ThrowsAsync<BadRequestException>(() => UploadFunctionVersionEndpoint.ReadFormAsync(request, ZipPath, default));
+
+        Assert.Equal("VALIDATION_ERROR", e.Code);
+    }
+
+    [Fact]
+    public void TheRuntime_IsRequiredWithTheZip_AndOptionalFromAVersion()
+    {
+        var validator = new UploadFunctionVersionConfigValidator();
+
+        Assert.False(validator.TestValidate(new UploadFunctionVersionConfig(null, "main.handler", null, null)).IsValid);
+        Assert.True(validator.TestValidate(new UploadFunctionVersionConfig(null, null, null, null, FromVersionId: Guid.NewGuid())).IsValid);
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("""{"handler":"main.handler"}""")]

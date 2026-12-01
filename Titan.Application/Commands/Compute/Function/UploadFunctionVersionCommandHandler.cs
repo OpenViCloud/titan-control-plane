@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Titan.Application.Abstractions;
 using Titan.Application.Commands.Compute.Function.Contracts;
 using Titan.Application.Exceptions;
@@ -18,6 +19,10 @@ namespace Titan.Application.Commands.Compute.Function;
 // is there. The function's row is locked only for the last step: the bucket and the registry are slow, and a lock held
 // across them would hold back every report and observation of the function. A failure after the bucket write leaves
 // objects no row names (a risk accepted, titan-ops features/ovc-function/design.md#debts).
+// The code is a zip the customer sends, or the zip of a kept version of the same function (FromVersionId, titan-ops
+// features/ovc-function/design.md#function-versions): read back from the bucket and taken through the same steps, so the
+// new version has its own zip, its own image and its own row of the cleanup job, whatever becomes of the source. Only the
+// code, with the runtime and the handler that go with it, comes from the source; the rest is what the request says.
 public class UploadFunctionVersionCommandHandler(
     IFunctionRepository repo,
     IFunctionSecretRepository secrets,
@@ -30,12 +35,22 @@ public class UploadFunctionVersionCommandHandler(
 {
     public async Task<UploadFunctionVersionCommandResult> HandleAsync(UploadFunctionVersionCommand command, CancellationToken ct = default)
     {
+        if ((command.FromVersionId != null) == (command.ZipPath != null))
+        {
+            throw new BadRequestException("VALIDATION_ERROR", "Send the code part or fromVersionId: exactly one of the two.");
+        }
+        if (command.ZipPath != null && string.IsNullOrWhiteSpace(command.Runtime))
+        {
+            throw new BadRequestException("VALIDATION_ERROR", "'runtime' is required.");
+        }
         Guid tenantId = currentUser.RequireTenantId();
         FunctionAggregate function = await ComputeOwnership.RequireFunctionAsync(repo, tenantId, command.FunctionId, ct);
         function.EnsureTakesVersions();
+        FunctionVersion? source = command.FromVersionId == null ? null : function.GetVersion(command.FromVersionId.Value);
+        string runtimeName = string.IsNullOrWhiteSpace(command.Runtime) ? source!.RuntimeName : command.Runtime;
 
         // The catalog is a handful of seeded rows.
-        FunctionRuntimeAggregate? runtime = (await runtimes.ListAllAsync(ct)).FirstOrDefault(r => r.Name == command.Runtime);
+        FunctionRuntimeAggregate? runtime = (await runtimes.ListAllAsync(ct)).FirstOrDefault(r => r.Name == runtimeName);
         DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         FunctionCodeLanguage? language = null;
         if (runtime != null && runtime.TakesNewVersionsOn(today))
@@ -45,31 +60,38 @@ public class UploadFunctionVersionCommandHandler(
         if (runtime == null || language == null)
         {
             throw new BusinessException("FUNCTION_RUNTIME_NOT_USABLE",
-                $"Runtime '{command.Runtime}' is not in the catalog, or no longer takes new versions.");
+                $"Runtime '{runtimeName}' is not in the catalog, or no longer takes new versions.");
         }
 
         // Go's bootstrap registers its own handler; Python and Node.js name the module and the function to call.
         string? handler = null;
         if (language != FunctionCodeLanguage.Go)
         {
-            if (string.IsNullOrWhiteSpace(command.Handler))
+            string? named = string.IsNullOrWhiteSpace(command.Handler) ? source?.Handler : command.Handler;
+            if (string.IsNullOrWhiteSpace(named))
             {
                 throw new BadRequestException("VALIDATION_ERROR", $"Runtime '{runtime.Name}' needs a handler, \"module.function\".");
             }
-            handler = command.Handler;
+            handler = named;
         }
 
         // Every secret is resolved before the code is packed, stored or pushed: a version names only secret versions that
         // exist.
         List<FunctionSecretRef> secretRefs = await ResolveSecretsAsync(tenantId, command, ct);
 
+        string zipPath = command.ZipPath ?? Path.Combine(command.WorkDir, "code.zip");
+        if (source != null)
+        {
+            await FetchSourceZipAsync(source, zipPath, ct);
+        }
+
         Guid versionId = Guid.NewGuid();
         string codeKey = FunctionAggregate.CodeKeyFor(tenantId, function.Id, versionId);
-        FunctionCodeLayer layer = await inspector.PackAsync(command.ZipPath, language.Value, handler, command.WorkDir, ct);
+        FunctionCodeLayer layer = await inspector.PackAsync(zipPath, language.Value, handler, command.WorkDir, ct);
         string digest;
         try
         {
-            await codeStore.PutAsync(codeKey, command.ZipPath, ct);
+            await codeStore.PutAsync(codeKey, zipPath, ct);
             await registry.EnsureRuntimeCopyAsync(runtime.Name, runtime.Image, ct);
             digest = await registry.PushFunctionImageAsync(runtime.Name, runtime.Image, tenantId, function.Id, versionId, layer, ct);
         }
@@ -88,6 +110,28 @@ public class UploadFunctionVersionCommandHandler(
             command.Env, secretRefs, command.Schedule, runtime.ChecksKey));
         await repo.SaveAsync(ct);
         return new UploadFunctionVersionCommandResult(version.Id);
+    }
+
+    // The zip of the source version, from the bucket to the upload's own directory. What the bucket gives back must be the
+    // zip that was uploaded: the row's SHA-256 is of those bytes, and a copy that differs is a bucket that lost or
+    // changed it, as much as a bucket that does not answer.
+    private async Task FetchSourceZipAsync(FunctionVersion source, string zipPath, CancellationToken ct)
+    {
+        try
+        {
+            await codeStore.GetAsync(source.CodeKey, zipPath, ct);
+        }
+        catch (FunctionArtifactException e)
+        {
+            throw new ServiceUnavailableException("FUNCTION_ARTIFACT_UNAVAILABLE", e.Message);
+        }
+        await using FileStream file = File.OpenRead(zipPath);
+        string sha256 = "sha256:" + Convert.ToHexStringLower(await SHA256.HashDataAsync(file, ct));
+        if (sha256 != source.CodeSha256)
+        {
+            throw new ServiceUnavailableException("FUNCTION_ARTIFACT_UNAVAILABLE",
+                $"The zip of version {source.Number} in the function code bucket is not the one that was uploaded.");
+        }
     }
 
     // Each secret by name in the tenant, "latest" pinned to the newest number now (titan-ops features/ovc-function/design.md#function-secrets).

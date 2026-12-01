@@ -7,6 +7,11 @@ public interface IFunctionCodeStore
     /// Writes the file at filePath to key, streamed, never read into memory whole.
     Task PutAsync(string key, string filePath, CancellationToken ct);
 
+    /// Writes the object at key to the file at destinationPath, streamed, never held in memory whole. A key the bucket
+    /// does not have is as much a FunctionArtifactException as a bucket that does not answer: the version row names
+    /// code that must be there.
+    Task GetAsync(string key, string destinationPath, CancellationToken ct);
+
     /// Removes key; a key already gone is not an error.
     Task DeleteAsync(string key, CancellationToken ct);
 }

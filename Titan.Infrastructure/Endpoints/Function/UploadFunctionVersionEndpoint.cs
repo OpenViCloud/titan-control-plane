@@ -16,7 +16,8 @@ using FunctionAggregate = Titan.Domain.Aggregates.Function.Function;
 namespace Titan.Infrastructure.Endpoints.Function;
 
 // One upload, multipart/form-data with two parts (titan-ops features/ovc-function/design.md#code-storage): `config`, the
-// JSON of UploadFunctionVersionConfig, and `code`, the zip. The form is not bound: the zip is streamed to a file of the
+// JSON of UploadFunctionVersionConfig, and `code`, the zip; or `config` alone, whose fromVersionId names a kept version
+// to take the code from (titan-ops features/ovc-function/design.md#function-versions). The form is not bound: the zip is streamed to a file of the
 // upload's own temporary directory, never held in memory, and counted as it comes, so a part over the limit stops the
 // read. The directory goes when the request ends, whatever the outcome.
 public class UploadFunctionVersionEndpoint(UploadFunctionVersionCommandHandler handler)
@@ -51,18 +52,19 @@ public class UploadFunctionVersionEndpoint(UploadFunctionVersionCommandHandler h
             UploadFunctionVersionConfig config = await ReadFormAsync(HttpContext.Request, zipPath, ct);
             var result = await handler.HandleAsync(new UploadFunctionVersionCommand(
                 functionId,
-                config.Runtime!,
+                config.Runtime,
                 config.Handler,
                 config.MemoryMiB ?? FunctionAggregate.DefaultMemoryMiB,
                 config.TimeoutSeconds ?? FunctionAggregate.DefaultTimeoutSeconds,
-                zipPath,
+                config.FromVersionId == null ? zipPath : null,
                 workDir,
                 (config.Env ?? []).ToDictionary(p => p.Key, p => p.Value!, StringComparer.Ordinal),
                 (config.Secrets ?? []).ToDictionary(
                     p => p.Key,
                     p => new UploadFunctionSecretRef(p.Value!.Secret!, UploadFunctionVersionSecretConfig.VersionOf(p.Value.Version).Number),
                     StringComparer.Ordinal),
-                config.Schedule), ct);
+                config.Schedule,
+                config.FromVersionId), ct);
             await SendAsync(result, 201, ct);
         }
         finally
@@ -71,8 +73,9 @@ public class UploadFunctionVersionEndpoint(UploadFunctionVersionCommandHandler h
         }
     }
 
-    /// Reads the two parts, the zip into zipPath. A part missing, given twice, or a config that is not valid JSON of the
-    /// right shape is a 400; a zip over MaxCodeBytes a 413, as soon as its byte MaxCodeBytes + 1 arrives.
+    /// Reads the two parts, the zip into zipPath. A config missing, a part given twice, a config that is not valid JSON
+    /// of the right shape, and a form that gives the code twice over (the zip and fromVersionId) or not at all are a 400;
+    /// a zip over MaxCodeBytes a 413, as soon as its byte MaxCodeBytes + 1 arrives.
     internal static async Task<UploadFunctionVersionConfig> ReadFormAsync(HttpRequest request, string zipPath, CancellationToken ct)
     {
         string boundary = BoundaryOf(request.ContentType);
@@ -105,7 +108,8 @@ public class UploadFunctionVersionEndpoint(UploadFunctionVersionCommandHandler h
         }
 
         if (config == null) throw Invalid("The form has no config part.");
-        if (!hasCode) throw Invalid("The form has no code part.");
+        if (hasCode && config.FromVersionId != null) throw Invalid("The form has a code part and a fromVersionId: send one of the two.");
+        if (!hasCode && config.FromVersionId == null) throw Invalid("The form has no code part and its config names no fromVersionId.");
         return config;
     }
 
@@ -199,7 +203,8 @@ public class UploadFunctionVersionEndpoint(UploadFunctionVersionCommandHandler h
 
 // The config part of the form (titan-ops features/ovc-function/design.md#function-limits). Memory and timeout absent ⇒
 // the defaults of Function; handler absent for Go. Env, secrets and schedule absent ⇒ none
-// (titan-ops features/ovc-function/design.md#function-config).
+// (titan-ops features/ovc-function/design.md#function-config). FromVersionId in place of the zip: the code of that kept
+// version, with its runtime and handler unless the config names others.
 public record UploadFunctionVersionConfig(
     string? Runtime,
     string? Handler,
@@ -207,7 +212,8 @@ public record UploadFunctionVersionConfig(
     int? TimeoutSeconds,
     Dictionary<string, string?>? Env = null,
     Dictionary<string, UploadFunctionVersionSecretConfig?>? Secrets = null,
-    string? Schedule = null);
+    string? Schedule = null,
+    Guid? FromVersionId = null);
 
 // One secret of the config part: the tenant's secret by name, and "latest" or a version number.
 public record UploadFunctionVersionSecretConfig(string? Secret, JsonElement? Version)
