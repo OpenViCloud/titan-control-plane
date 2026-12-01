@@ -13,8 +13,8 @@ namespace Titan.Infrastructure.Endpoints.Internal;
 //
 // A count is read on its own: one the control plane cannot read (not an object; an id missing, empty, all zeros or not a
 // Guid; a memory missing, not an integer or not above 0; a count missing, not an integer or negative) is left out and the
-// rest of the batch is stored, so one bad pod does not cost every function its minute. Only a body that is not JSON, or a
-// batch with no time or no list, is refused whole.
+// rest of the batch is stored, so one bad pod does not cost every function its minute. A body that cannot be read as a
+// batch at all is refused whole.
 public class RecordFunctionUsageEndpoint(
     RecordFunctionUsageCommandHandler handler, IConfiguration config, ILogger<RecordFunctionUsageEndpoint> logger)
     : Endpoint<RecordFunctionUsageBody>

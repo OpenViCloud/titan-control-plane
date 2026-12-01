@@ -4,7 +4,7 @@ using Titan.Application.Services.Billing.Metering;
 namespace Titan.Infrastructure.Persistence;
 
 /// core.meter_ticks, one row per meter, written by the migration that adds the meter, and the FunctionUsage row, written by
-/// the first batch of the function worker's count.
+/// the first accepted batch of the function worker's count.
 public sealed class PostgresMeterTicks(TitanDbContext db) : IMeterTicks
 {
     // One statement: a meter without a row (not yet migrated) gets one, registered at this attempt; a failure keeps the
