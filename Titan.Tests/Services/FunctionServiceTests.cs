@@ -475,7 +475,6 @@ public class FunctionServiceTests : IDisposable
     {
         Function function = Seed();
         FunctionVersion source = VersionWithZip(function, zip: [9, 8, 7]);
-        _registry.NextDigest = "sha256:" + new string('2', 64);
         UploadFunctionVersionCommand command = FromOf(function, source);
 
         UploadFunctionVersionCommandResult result = await Upload().HandleAsync(command);
@@ -484,7 +483,6 @@ public class FunctionServiceTests : IDisposable
         Assert.Equal([source.CodeKey], _store.Read);
         Assert.Equal([made.CodeKey], _store.Put);
         Assert.NotEqual(source.CodeKey, made.CodeKey);
-        Assert.NotEqual(source.ImageDigest, made.ImageDigest);
         Assert.Equal("python3.15", made.RuntimeName);
         Assert.Equal("main.handler", made.Handler);
         var packed = Assert.Single(_inspector.Packed);
@@ -717,7 +715,7 @@ public class FunctionServiceTests : IDisposable
     {
         Function function = Seed();
         FunctionVersion source = VersionWithZip(function);
-        // The same code on the same runtime packs to the same image digest: the registry names an image by its content.
+        // The fake registry answers one digest for every push, as the real one does for one code on one runtime.
         Guid madeId = (await Upload().HandleAsync(FromOf(function, source))).VersionId;
         for (int i = 0; i < 4; i++)
         {
@@ -736,7 +734,7 @@ public class FunctionServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Cleanup_DeletesAnImage_OnlyWhenNoKeptVersionIsOnItsDigest()
+    public async Task Cleanup_KeepsAnImage_WhileAKeptVersionIsOnItsDigest()
     {
         Function function = Seed();
         var digests = Enumerable.Range(1, 6).Select(i => "sha256:" + new string((char)('0' + i), 64)).ToList();
@@ -1258,7 +1256,7 @@ public class FunctionServiceTests : IDisposable
         await Cleanup().HandleAsync(new CleanFunctionCodeCommand());
 
         Assert.Equal([versions[0].CodeKey, goneVersion.CodeKey], _store.Deleted);
-        Assert.Equal(2, _registry.DeletedImages.Count);
+        Assert.Equal([versions[0].ImageDigest, goneVersion.ImageDigest], _registry.DeletedImages);
         Assert.Equal(5, live.Versions.Count);
         Assert.DoesNotContain(live.Versions, v => v.Id == versions[0].Id);
         Assert.Empty(gone.Versions);

@@ -29,7 +29,7 @@ public class FunctionVersion : IEntity
     public long CodeBytes { get; private set; }
     public long UnpackedBytes { get; private set; }
     public int FileCount { get; private set; }
-    /// The function image's manifest digest, "sha256:<64 hex>".
+    /// The function image's manifest digest, "sha256:<64 hex>". Versions made from one zip on one runtime share it.
     public string ImageDigest { get; private set; } = default!;
     /// What the function cluster's kubelets pull, pinned by ImageDigest.
     public string Image { get; private set; } = default!;

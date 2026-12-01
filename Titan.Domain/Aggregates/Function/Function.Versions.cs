@@ -27,7 +27,7 @@ public partial class Function
 
     /// The next version, numbered after every version the function still has. Every version beyond the KeptVersions
     /// newest that neither runs nor is being deployed is discarded: no longer listed nor deployable, its zip and image
-    /// left to the cleanup job (titan-ops features/ovc-function/design.md#code-storage).
+    /// left to the cleanup job, which keeps the image while a kept version is on its digest (titan-ops features/ovc-function/design.md#code-storage).
     public FunctionVersion AddVersion(FunctionVersionSpec spec)
     {
         EnsureNotDeletedOrDeleting();
@@ -50,7 +50,7 @@ public partial class Function
     /// True when a version this function keeps, other than the given one, is on the same image digest. The registry names
     /// an image by its content, so versions made from one zip on one runtime are one image: deleting it for a version
     /// that is discarded would take it from the versions that are kept. A deleted function keeps no version
-    /// (titan-ops features/ovc-function/design.md#function-versions).
+    /// (titan-ops features/ovc-function/design.md#code-storage).
     public bool HasKeptVersionOnImageOf(FunctionVersion version) =>
         !IsDeleted && _versions.Any(v => v.Id != version.Id && !v.IsDiscarded && v.ImageDigest == version.ImageDigest);
 
