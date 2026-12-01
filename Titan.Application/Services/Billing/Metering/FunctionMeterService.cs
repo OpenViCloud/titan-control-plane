@@ -17,8 +17,9 @@ public interface IFunctionMeterService : IMeter;
 /// fallback when the row is gone): a function that scaled to zero has none, and what ran is what the worker
 /// counted. At a tick it bills every bucket that closed in the hour before it, from the samples taken in each, so a
 /// tick that did not run leaves its bucket to the ticks after it; a bucket already billed is a record already there, and
-/// writing it again is a no-op. A sample that reaches Titan after its function's record for that bucket was written is
-/// not billed: under-bill, never over-bill (titan-ops architecture/money-and-wallet.md#append-only-metering).
+/// writing it again is a no-op. A sample that reaches Titan after the record of its function and size for that bucket was
+/// written, or after the hour in which the bucket is billed, is not billed: under-bill, never over-bill
+/// (titan-ops architecture/money-and-wallet.md#append-only-metering).
 ///
 /// Price comes from the size an instance is billed as (FunctionAggregate.BilledSizeOf). A size with no row is a broken
 /// catalog, and this meter refuses to bill through it (titan-ops features/billing/metering/design.md#missing-offering).

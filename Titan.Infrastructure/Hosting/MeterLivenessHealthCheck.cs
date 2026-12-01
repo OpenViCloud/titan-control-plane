@@ -24,8 +24,8 @@ public sealed class MeterLivenessHealthCheck(
 
     /// <summary>
     /// Pure, so MeterLivenessHealthCheckTests can inject the clock. An empty snapshot is Healthy: there is no evidence of a
-    /// stopped meter (the migration that adds a meter writes its row). No FunctionUsage row is no function cluster that
-    /// ever sent a batch, and is Healthy too.
+    /// stopped meter (the migration that adds a meter writes its row). No FunctionUsage row is no batch of a function
+    /// cluster ever accepted, and is Healthy too.
     /// </summary>
     public static HealthCheckResult Evaluate(
         DateTimeOffset now,
