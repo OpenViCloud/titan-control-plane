@@ -2,13 +2,27 @@ using Titan.Application.Abstractions;
 
 namespace Titan.Tests.Fakes;
 
-// The function bucket in memory: the keys written and deleted, and keys whose delete fails.
+// The function bucket in memory: the keys written and deleted, the zips it holds to read back, and keys whose delete fails.
 public class FakeFunctionCodeStore : IFunctionCodeStore
 {
     public List<string> Put { get; } = [];
     public List<string> Deleted { get; } = [];
+    public List<string> Read { get; } = [];
+    public Dictionary<string, byte[]> Zips { get; } = [];
     public bool PutFails { get; set; }
+    public bool GetFails { get; set; }
     public HashSet<string> DeleteFailsFor { get; } = [];
+
+    public async Task GetAsync(string key, string destinationPath, CancellationToken ct)
+    {
+        if (GetFails || !Zips.TryGetValue(key, out byte[]? zip))
+        {
+            throw new FunctionArtifactException("The function bucket did not answer.");
+        }
+        Read.Add(key);
+        Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+        await File.WriteAllBytesAsync(destinationPath, zip, ct);
+    }
 
     public Task PutAsync(string key, string filePath, CancellationToken ct)
     {

@@ -98,6 +98,49 @@ public sealed class S3FunctionCodeStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task AZip_IsReadToAFile_FromAPathStyleKey()
+    {
+        _override = r => r.HttpMethod == "GET" ? (200, "the bytes of a zip") : null;
+        string destination = Path.Combine(_dir, "read.zip");
+        using var store = Open();
+
+        await store.GetAsync("functions/t/f/v.zip", destination, CancellationToken.None);
+
+        var get = Assert.Single(_seen);
+        Assert.Equal("GET", get.Method);
+        Assert.Equal("/titan-function-code-dev/functions/t/f/v.zip", get.Path);
+        Assert.Equal("the bytes of a zip", await File.ReadAllTextAsync(destination));
+    }
+
+    [Fact]
+    public async Task AKeyThatIsNotThere_OnARead_IsAnArtifactFailure_NotANoOp_AndLeavesNoFile()
+    {
+        _override = r => r.HttpMethod == "GET"
+            ? (404, "<?xml version=\"1.0\"?><Error><Code>NoSuchKey</Code><Message>gone</Message></Error>")
+            : null;
+        string destination = Path.Combine(_dir, "read.zip");
+        using var store = Open();
+
+        var e = await Assert.ThrowsAsync<FunctionArtifactException>(() => store.GetAsync("functions/t/f/v.zip", destination, CancellationToken.None));
+
+        Assert.Equal("function code bucket: the zip of the version is not in the bucket.", e.Message);
+        Assert.False(File.Exists(destination));
+    }
+
+    [Fact]
+    public async Task ARefusalOnARead_IsAnArtifactFailure_WordedWithoutTheKeyPair()
+    {
+        _override = _ => (403, $"<?xml version=\"1.0\"?><Error><Code>AccessDenied</Code><Message>key-id {Secret}</Message></Error>");
+        using var store = Open();
+
+        var e = await Assert.ThrowsAsync<FunctionArtifactException>(
+            () => store.GetAsync("functions/t/f/v.zip", Path.Combine(_dir, "read.zip"), CancellationToken.None));
+
+        Assert.Equal("function code bucket: access denied (AccessDenied)", e.Message);
+        Assert.DoesNotContain(Secret, e.Message);
+    }
+
+    [Fact]
     public async Task DeletingAKeyAlreadyGone_IsNotAnError()
     {
         _override = r => r.HttpMethod == "DELETE"

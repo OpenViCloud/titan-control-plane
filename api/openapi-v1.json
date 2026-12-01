@@ -2537,8 +2537,7 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "config",
-                  "code"
+                  "config"
                 ],
                 "properties": {
                   "config": {
@@ -2546,7 +2545,7 @@
                   },
                   "code": {
                     "type": "string",
-                    "description": "The zip of the function\u0027s code, at most 50 MiB.",
+                    "description": "The zip of the function\u0027s code, at most 50 MiB. Left out when the config names fromVersionId.",
                     "format": "binary"
                   }
                 }
@@ -5078,6 +5077,11 @@
           },
           "schedule": {
             "type": "string",
+            "nullable": true
+          },
+          "fromVersionId": {
+            "type": "string",
+            "format": "guid",
             "nullable": true
           }
         }

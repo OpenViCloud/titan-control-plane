@@ -693,8 +693,7 @@ static bool DeclareTheUploadsMultipartBody(NSwag.Generation.Processors.Contexts.
     {
         Type = NJsonSchema.JsonObjectType.String,
         Format = NJsonSchema.JsonFormatStrings.Binary,
-        IsRequired = true,
-        Description = "The zip of the function's code, at most 50 MiB.",
+        Description = "The zip of the function's code, at most 50 MiB. Left out when the config names fromVersionId.",
     };
     var body = new NSwag.OpenApiRequestBody { IsRequired = true };
     body.Content["multipart/form-data"] = new NSwag.OpenApiMediaType { Schema = form };

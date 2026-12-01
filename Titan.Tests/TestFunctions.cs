@@ -20,12 +20,13 @@ internal static class TestFunctions
     internal static FunctionVersionSpec Spec(FunctionAggregate function, Guid? versionId = null, string? handler = "main.handler",
         int memoryMiB = 256, int timeoutSeconds = 30, Guid? runtimeId = null, string runtimeName = RuntimeName,
         string runtimeImage = RuntimeImage, string digest = Digest, IReadOnlyDictionary<string, string>? env = null,
-        IReadOnlyList<FunctionSecretRef>? secretRefs = null, string? schedule = null, bool runtimeChecksKey = true)
+        IReadOnlyList<FunctionSecretRef>? secretRefs = null, string? schedule = null, bool runtimeChecksKey = true,
+        string? codeSha256 = null)
     {
         Guid id = versionId ?? Guid.NewGuid();
         return new FunctionVersionSpec(
             id, runtimeId ?? RuntimeId, runtimeName, runtimeImage, handler, memoryMiB, timeoutSeconds,
-            FunctionAggregate.CodeKeyFor(function.TenantId, function.Id, id), "sha256:" + new string('c', 64),
+            FunctionAggregate.CodeKeyFor(function.TenantId, function.Id, id), codeSha256 ?? "sha256:" + new string('c', 64),
             1234, 5678, 3, digest, $"localhost:5100/fn/{function.TenantId}/{function.Id}@{digest}",
             env ?? new Dictionary<string, string>(), secretRefs ?? [], schedule, runtimeChecksKey);
     }

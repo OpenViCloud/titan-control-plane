@@ -59,6 +59,22 @@ public sealed class S3FunctionCodeStore : IFunctionCodeStore, IDisposable
             UseChunkEncoding = false,
         }, ct), ct);
 
+    public Task GetAsync(string key, string destinationPath, CancellationToken ct) =>
+        CallAsync(async () =>
+        {
+            try
+            {
+                using GetObjectResponse response = await _client.Value.GetObjectAsync(_bucket, key, ct);
+                await using FileStream file = new(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+                await response.ResponseStream.CopyToAsync(file, ct);
+            }
+            catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound && e.ErrorCode != "NoSuchBucket")
+            {
+                // A version row names this key, so a key that is not there is code the bucket lost, not a no-op.
+                throw new FunctionArtifactException("function code bucket: the zip of the version is not in the bucket.");
+            }
+        }, ct);
+
     public Task DeleteAsync(string key, CancellationToken ct) =>
         CallAsync(async () =>
         {

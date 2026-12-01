@@ -128,6 +128,39 @@ public class FunctionUploadHostTests(FunctionUploadHostTests.FunctionHostFactory
         Assert.Equal("VALIDATION_ERROR", await CodeOfAsync(response));
     }
 
+    private static HttpRequestMessage UploadFrom(Guid functionId, string config)
+    {
+        var form = new MultipartFormDataContent { { new StringContent(config, System.Text.Encoding.UTF8, "application/json"), "config" } };
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/v1/tenant/functions/{functionId}/versions") { Content = form };
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        return request;
+    }
+
+    [Fact]
+    public async Task AFormThatNamesAVersionTheFunctionHasNot_Is404_FunctionVersionNotFound_AndNoVersion()
+    {
+        (HttpClient client, Function function) = await ClientWithAFunctionAsync();
+
+        HttpResponseMessage response = await client.SendAsync(UploadFrom(function.Id, $$"""{"fromVersionId":"{{Guid.NewGuid()}}"}"""));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("FUNCTION_VERSION_NOT_FOUND", await CodeOfAsync(response));
+        Assert.Equal(0, await VersionRowsAsync(function.Id));
+    }
+
+    [Fact]
+    public async Task AFormWithTheCodePartAndAVersion_Is400()
+    {
+        (HttpClient client, Function function) = await ClientWithAFunctionAsync();
+        HttpRequestMessage request = Upload(function.Id, [1, 2, 3], $$"""{"runtime":"go","fromVersionId":"{{Guid.NewGuid()}}"}""");
+
+        HttpResponseMessage response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("VALIDATION_ERROR", await CodeOfAsync(response));
+        Assert.Equal(0, await VersionRowsAsync(function.Id));
+    }
+
     // The spec the CLI and the provider are generated from must say what the form holds
     // (titan-ops features/ovc-function/design.md#function-surfaces): oapi-codegen has no body to give them otherwise.
     [Fact]
@@ -142,10 +175,11 @@ public class FunctionUploadHostTests(FunctionUploadHostTests.FunctionHostFactory
         JsonElement properties = form.GetProperty("properties");
         Assert.Equal("#/components/schemas/UploadFunctionVersionConfig", properties.GetProperty("config").GetProperty("$ref").GetString());
         Assert.Equal(("string", "binary"), (properties.GetProperty("code").GetProperty("type").GetString(), properties.GetProperty("code").GetProperty("format").GetString()));
-        Assert.Equal(["code", "config"], form.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Order().ToArray());
+        // The code part is optional: a form names a version to take the code from instead.
+        Assert.Equal(["config"], form.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Order().ToArray());
         Assert.True(operation.GetProperty("requestBody").GetProperty("required").GetBoolean());
         JsonElement config = spec.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("UploadFunctionVersionConfig").GetProperty("properties");
-        Assert.Equal(["env", "handler", "memoryMiB", "runtime", "schedule", "secrets", "timeoutSeconds"],
+        Assert.Equal(["env", "fromVersionId", "handler", "memoryMiB", "runtime", "schedule", "secrets", "timeoutSeconds"],
             config.EnumerateObject().Select(p => p.Name).Order().ToArray());
     }
 
