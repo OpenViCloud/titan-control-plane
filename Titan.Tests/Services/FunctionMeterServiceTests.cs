@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.Extensions.Options;
 using Titan.Application.Abstractions;
 using Titan.Application.Commands.Billing.UsageRecord;
@@ -13,14 +14,14 @@ using Titan.Tests.Fakes;
 
 namespace Titan.Tests.Services;
 
-// The function meter bills the minutes a function's instances were alive, from the samples of the bucket that has just
-// closed (titan-ops features/ovc-function/design.md#function-billing, features/billing/metering/design.md#meters).
+// The function meter bills the minutes a function's instances were alive, from the samples of every bucket that closed in
+// the hour before the tick (titan-ops features/ovc-function/design.md#function-billing, features/billing/metering/design.md#meters).
 public class FunctionMeterServiceTests
 {
     private static readonly Guid TenantId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     private static readonly Guid FunctionA = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid FunctionB = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
-    // A tick of a 10-minute meter: the bucket that closed is 09:00 to 09:10.
+    // A tick of a 10-minute meter: the last bucket that closed is 09:00 to 09:10.
     private static readonly DateTimeOffset Now = new(2026, 11, 30, 9, 10, 4, TimeSpan.Zero);
     private static readonly DateTimeOffset Bucket = new(2026, 11, 30, 9, 0, 0, TimeSpan.Zero);
 
@@ -85,7 +86,7 @@ public class FunctionMeterServiceTests
     public async Task AFunctionWithNoSampleInTheBucket_CostsNothing_NoRecordAtAll()
     {
         Count(FunctionA, 128, 0, 1);
-        _usage.Readings.Add(new FunctionUsageReading(FunctionB, TenantId, 128, Bucket.AddMinutes(-20), 1));   // an earlier bucket
+        _usage.Readings.Add(new FunctionUsageReading(FunctionB, TenantId, 128, Bucket.AddMinutes(-70), 1));   // before the hour the tick looks back on
 
         await Meter().RunTickAsync(Now, default);
 
@@ -189,6 +190,83 @@ public class FunctionMeterServiceTests
         Assert.Equal(1, record.Quantity);
     }
 
+    // A tick that did not run, or ran past the next boundary, leaves its bucket to the ticks after it
+    // (titan-ops features/billing/metering/design.md#meters): the samples are kept, so the next tick bills it.
+    [Fact]
+    public async Task ABucketAnEarlierTickMissed_WithinTheHour_IsBilledByTheNextTick()
+    {
+        _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 128, Bucket.AddMinutes(-30).AddSeconds(30), 2));   // 08:30
+
+        int inserted = await Meter().RunTickAsync(Now, default);
+
+        Assert.Equal(1, inserted);
+        UsageRecord record = Assert.Single(_records.All);
+        Assert.Equal(Bucket.AddMinutes(-30), record.Bucket);
+        Assert.Equal(2, record.Quantity);
+    }
+
+    [Fact]
+    public async Task EveryClosedBucketOfTheHour_IsBilled_EachInItsOwnRecord()
+    {
+        for (int minutesBack = 0; minutesBack < 60; minutesBack += 10)
+            _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 128, Bucket.AddMinutes(-minutesBack).AddSeconds(30), 1));
+
+        int inserted = await Meter().RunTickAsync(Now, default);
+
+        Assert.Equal(6, inserted);   // 08:10 to 09:00: the six buckets that closed in the hour before 09:10
+        Assert.Equal(6, _records.All.Select(r => r.Bucket).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task ABucketThatBeganBeforeTheHour_IsNotBilled()
+    {
+        _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 128, Bucket.AddMinutes(-60).AddSeconds(30), 1));   // 08:00
+
+        int inserted = await Meter().RunTickAsync(Now, default);
+
+        Assert.Equal(0, inserted);
+        Assert.Empty(_records.All);
+    }
+
+    [Fact]
+    public async Task ABucketAlreadyBilled_GetsNoSecondRecord_WhenALaterTickLooksBackOnIt()
+    {
+        Count(FunctionA, 128, 0, 1);
+        await Meter().RunTickAsync(Now, default);
+        _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 128, Bucket.AddMinutes(10).AddSeconds(30), 1));
+
+        int later = await Meter().RunTickAsync(Now.AddMinutes(10), default);
+
+        Assert.Equal(1, later);   // only the bucket 09:10 that closed since
+        Assert.Equal(2, _records.All.Count);
+    }
+
+    [Fact]
+    public async Task ASizeMissingInAnEarlierBucketOfTheHour_FailsTheWholeTick_WritingNothing()
+    {
+        _sizes.Remove(256);
+        Count(FunctionA, 128, 0, 1);
+        _usage.Readings.Add(new FunctionUsageReading(FunctionB, TenantId, 256, Bucket.AddMinutes(-40).AddSeconds(30), 1));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Meter().RunTickAsync(Now, default));
+
+        Assert.Empty(_records.All);
+    }
+
+    [Fact]
+    public async Task AOneMinuteMeter_BillsEveryClosedMinuteOfTheHour()
+    {
+        var tick = new DateTimeOffset(2026, 11, 30, 10, 0, 2, TimeSpan.Zero);
+        for (int minute = -1; minute <= 60; minute++)
+            _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 128, Bucket.AddMinutes(minute).AddSeconds(30), 1));
+
+        int inserted = await Meter(intervalMinutes: 1).RunTickAsync(tick, default);
+
+        Assert.Equal(60, inserted);   // 09:00 to 09:59; 08:59 began before the hour, 10:00 is still open
+        Assert.Equal(Bucket, _records.All.Min(r => r.Bucket));
+        Assert.Equal(Bucket.AddMinutes(59), _records.All.Max(r => r.Bucket));
+    }
+
     [Fact]
     public void TheMeter_IsNamedFunction_TheNameOfItsRowInMeterTicks()
     {
@@ -212,10 +290,34 @@ public class RecordFunctionUsageCommandHandlerTests
     private static readonly Guid TenantId = Guid.NewGuid();
     private static readonly DateTimeOffset At = new(2026, 11, 30, 9, 3, 0, TimeSpan.Zero);
 
+    private static readonly DateTimeOffset Arrived = new(2026, 11, 30, 9, 3, 41, TimeSpan.Zero);
+
     private readonly FakeFunctionUsageStore _store = new();
+    private readonly FakeMeterTicks _ticks = new();
 
     private RecordFunctionUsageCommandHandler Handler() => new(
-        _store, new FunctionClusterOptions { Clusters = [new FunctionClusterConfig { Id = "fn-dev", Name = "Function dev" }] });
+        _store, new FunctionClusterOptions { Clusters = [new FunctionClusterConfig { Id = "fn-dev", Name = "Function dev" }] },
+        _ticks, new FakeTimeProvider(Arrived));
+
+    // A batch is the sign the worker's count is alive, so /healthz/meters reads its row like a meter's
+    // (titan-ops features/billing/metering/design.md#meter-liveness); an empty one counts too.
+    [Fact]
+    public async Task ABatch_EvenAnEmptyOne_IsASuccessOfTheFunctionUsageRow_AtTheTimeItArrived()
+    {
+        await Handler().HandleAsync(new RecordFunctionUsageCommand("fn-dev", At, []));
+
+        Assert.Equal([("FunctionUsage", true)], _ticks.Recorded);
+        Assert.Equal([Arrived], _ticks.RecordedAt);
+    }
+
+    [Fact]
+    public async Task ABatchWithCounts_IsASuccessOfTheFunctionUsageRow_AfterItsSamplesAreWritten()
+    {
+        await Handler().HandleAsync(new RecordFunctionUsageCommand("fn-dev", At, [new FunctionUsageInstances(Guid.NewGuid(), TenantId, 128, 1)]));
+
+        Assert.Single(_store.Readings);
+        Assert.Equal([("FunctionUsage", true)], _ticks.Recorded);
+    }
 
     [Fact]
     public async Task ABatch_WritesAnInstanceCountForEachFunctionAndMemory_AtTheTimeItWasCounted()
@@ -255,7 +357,7 @@ public class RecordFunctionUsageCommandHandlerTests
     }
 
     [Fact]
-    public async Task AnEmptyBatch_WritesNothing_AndIsNotAnError()
+    public async Task AnEmptyBatch_WritesNoSample_AndIsNotAnError()
     {
         await Handler().HandleAsync(new RecordFunctionUsageCommand("fn-dev", At, []));
 
@@ -279,5 +381,6 @@ public class RecordFunctionUsageCommandHandlerTests
 
         Assert.Equal("CLUSTER_NOT_FOUND", ex.Code);
         Assert.Equal(0, _store.AddCalls);
+        Assert.Empty(_ticks.Recorded);
     }
 }

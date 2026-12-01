@@ -1,6 +1,7 @@
 using Titan.Application.Abstractions;
 using Titan.Application.Commands.Billing.UsageRecord.Contracts;
 using Titan.Application.Options;
+using Titan.Application.Services.Billing.Metering;
 
 namespace Titan.Application.Commands.Billing.UsageRecord;
 
@@ -8,8 +9,11 @@ namespace Titan.Application.Commands.Billing.UsageRecord;
 // resource's status and reads no function: the count is what the cluster held, and it is billed whatever became of the
 // function after (the meter names it when its row is still there). A cluster that is not the function cluster is
 // CLUSTER_NOT_FOUND, like every route the worker of a function cluster calls. Authenticated by X-Internal-Token at the endpoint.
-public class RecordFunctionUsageCommandHandler(IFunctionUsageStore store, FunctionClusterOptions clusters)
+public class RecordFunctionUsageCommandHandler(
+    IFunctionUsageStore store, FunctionClusterOptions clusters, IMeterTicks ticks, TimeProvider clock)
 {
+    public const string TickName = "FunctionUsage";
+
     public async Task HandleAsync(RecordFunctionUsageCommand command, CancellationToken ct = default)
     {
         clusters.ClusterOf(command.ClusterId);
@@ -26,10 +30,10 @@ public class RecordFunctionUsageCommandHandler(IFunctionUsageStore store, Functi
             samples.Add(new FunctionUsageReading(count.FunctionId, count.TenantId, count.MemoryMiB, command.SampledAt, count.Instances));
         }
 
-        if (samples.Count == 0)
+        if (samples.Count > 0)
         {
-            return;
+            await store.AddAsync(samples, ct);
         }
-        await store.AddAsync(samples, ct);
+        await ticks.RecordAsync(TickName, true, clock.GetUtcNow(), ct);
     }
 }

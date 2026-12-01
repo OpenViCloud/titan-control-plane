@@ -7,7 +7,9 @@ namespace Titan.Infrastructure.Hosting;
 
 /// <summary>
 /// A silently dead meter stops recording usage and under-bills with no error; this turns it into a signal on
-/// /healthz/meters. A meter not yet ticked is measured from its registration, the row its migration wrote.
+/// /healthz/meters. A meter not yet ticked is measured from its registration, the row its migration wrote. The
+/// FunctionUsage row, which is not a meter, is judged the same way: the function worker's first accepted batch writes it
+/// and every accepted batch is a success, so a count that stops goes stale.
 /// </summary>
 public sealed class MeterLivenessHealthCheck(
     IMeterTicks ticks,
@@ -22,7 +24,8 @@ public sealed class MeterLivenessHealthCheck(
 
     /// <summary>
     /// Pure, so MeterLivenessHealthCheckTests can inject the clock. An empty snapshot is Healthy: there is no evidence of a
-    /// stopped meter (the migration that adds a meter writes its row).
+    /// stopped meter (the migration that adds a meter writes its row). No FunctionUsage row is no batch of a function
+    /// cluster ever accepted, and is Healthy too.
     /// </summary>
     public static HealthCheckResult Evaluate(
         DateTimeOffset now,

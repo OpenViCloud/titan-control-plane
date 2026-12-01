@@ -1183,17 +1183,59 @@ public class InternalCallbackHostTests(InternalCallbackHostTests.CallbackHostFac
         Assert.Empty(await StoredUsageAsync(functionId));
     }
 
+    // A body that is not JSON, or has no time or no list, has nothing to place: the batch is refused whole.
     [Theory]
     [InlineData("""{"instances":[]}""")]
     [InlineData("""{"sampledAt":"2026-11-30T09:06:00Z"}""")]
-    [InlineData("""{"sampledAt":"2026-11-30T09:06:00Z","instances":[{"tenantId":"22222222-2222-2222-2222-222222222222","memoryMiB":128,"instances":1}]}""")]
-    [InlineData("""{"sampledAt":"2026-11-30T09:06:00Z","instances":[{"functionId":"11111111-1111-1111-1111-111111111111","tenantId":"22222222-2222-2222-2222-222222222222","memoryMiB":0,"instances":1}]}""")]
-    [InlineData("""{"sampledAt":"2026-11-30T09:06:00Z","instances":[{"functionId":"11111111-1111-1111-1111-111111111111","tenantId":"22222222-2222-2222-2222-222222222222","memoryMiB":128,"instances":-1}]}""")]
-    public async Task AnInstanceCountTheControlPlaneCannotRead_Is400(string json)
+    [InlineData("""not json""")]
+    public async Task ABatchTheControlPlaneCannotPlace_Is400(string json)
     {
         HttpResponseMessage response = await PostAsync($"/internal/clusters/{FunctionCluster}/function-usage", json);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    // One count that cannot be read costs only itself, not every function's minute
+    // (titan-ops features/ovc-function/design.md#function-billing).
+    [Theory]
+    [InlineData("""{"tenantId":"22222222-2222-2222-2222-222222222222","memoryMiB":128,"instances":1}""")]
+    [InlineData("""{"functionId":"","tenantId":"22222222-2222-2222-2222-222222222222","memoryMiB":128,"instances":1}""")]
+    [InlineData("""{"functionId":"00000000-0000-0000-0000-000000000000","tenantId":"22222222-2222-2222-2222-222222222222","memoryMiB":128,"instances":1}""")]
+    [InlineData("""{"functionId":"11111111-1111-1111-1111-111111111111","tenantId":"abc","memoryMiB":128,"instances":1}""")]
+    [InlineData("""{"functionId":"11111111-1111-1111-1111-111111111111","tenantId":"22222222-2222-2222-2222-222222222222","memoryMiB":0,"instances":1}""")]
+    [InlineData("""{"functionId":"11111111-1111-1111-1111-111111111111","tenantId":"22222222-2222-2222-2222-222222222222","memoryMiB":"x","instances":1}""")]
+    [InlineData("""{"functionId":"11111111-1111-1111-1111-111111111111","tenantId":"22222222-2222-2222-2222-222222222222","memoryMiB":128,"instances":-1}""")]
+    [InlineData("""{"functionId":"11111111-1111-1111-1111-111111111111","tenantId":"22222222-2222-2222-2222-222222222222","memoryMiB":128}""")]
+    [InlineData("""null""")]
+    public async Task ACountTheControlPlaneCannotRead_IsLeftOut_AndTheRestOfTheBatchIsStored(string badCount)
+    {
+        Guid alive = Guid.NewGuid();
+        string json = $$"""
+            {"sampledAt":"2026-11-30T09:09:00Z","instances":[
+              {{badCount}},
+              {"functionId":"{{alive}}","tenantId":"{{Guid.NewGuid()}}","memoryMiB":128,"instances":1}]}
+            """;
+
+        HttpResponseMessage response = await PostAsync($"/internal/clusters/{FunctionCluster}/function-usage", json);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal([(128, 1)], await StoredUsageAsync(alive));
+        Assert.Empty(await StoredUsageAsync(Guid.Parse("11111111-1111-1111-1111-111111111111")));
+    }
+
+    [Fact]
+    public async Task AnEmptyBatch_IsASuccessOfTheFunctionUsageRow_InMeterTicks()
+    {
+        DateTimeOffset before = DateTimeOffset.UtcNow.AddSeconds(-1);
+
+        HttpResponseMessage response = await PostAsync(
+            $"/internal/clusters/{FunctionCluster}/function-usage", """{"sampledAt":"2026-11-30T09:10:00Z","instances":[]}""");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        using IServiceScope scope = factory.Services.CreateScope();
+        TitanDbContext db = scope.ServiceProvider.GetRequiredService<TitanDbContext>();
+        MeterTick row = await db.MeterTicks.AsNoTracking().SingleAsync(t => t.Meter == "FunctionUsage");
+        Assert.True(row.LastSuccessAt >= before, $"last success {row.LastSuccessAt} is before the batch was sent at {before}");
     }
 
     [Fact]
