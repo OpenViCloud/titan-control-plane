@@ -543,6 +543,27 @@ public class FunctionServiceTests : IDisposable
         Assert.Equal(["python3.16"], _registry.RuntimeCopies);
     }
 
+    [Fact]
+    public async Task UploadFrom_AGoVersion_StaysOnGo_WithNoHandler_PackedForGo()
+    {
+        Function function = Seed();
+        FunctionRuntime go = (await _runtimes.ListAllAsync(default)).Single(r => r.Name == "go");
+        byte[] zip = [4, 4, 4];
+        FunctionVersion source = function.AddVersion(TestFunctions.Spec(function, runtimeId: go.Id, runtimeName: go.Name, runtimeImage: go.Image,
+            handler: null, digest: _registry.NextDigest, codeSha256: "sha256:" + Convert.ToHexStringLower(SHA256.HashData(zip))));
+        _store.Zips[source.CodeKey] = zip;
+
+        await Upload().HandleAsync(FromOf(function, source));
+
+        FunctionVersion made = function.Versions.Single(v => v.Id != source.Id);
+        Assert.Equal(("go", go.Image), (made.RuntimeName, made.RuntimeImage));
+        Assert.Null(made.Handler);
+        var packed = Assert.Single(_inspector.Packed);
+        Assert.Equal(FunctionCodeLanguage.Go, packed.Language);
+        Assert.Null(packed.Handler);
+        Assert.Equal(["go"], _registry.RuntimeCopies);
+    }
+
     public static TheoryData<string> SourcesThatAreNotKept() => new() { "unknown", "of another function", "discarded" };
 
     [Theory]
