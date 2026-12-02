@@ -168,13 +168,14 @@ public class OfferingPricingSchemaTests
 
     // ── Prove the measurement can fail ─────────────────────────────────────
 
-    // The provisional prices of the five function sizes (titan-ops features/ovc-function/design.md#function-billing): 85 d to the
-    // GiB-hour of the size plus the 210 MiB of the sandbox, in whole dong. Written here as constants on purpose, like the
-    // table above, and checked against the set of sizes the Domain names so a size without a price (or one nothing offers) fails.
+    // The prices of the five function sizes (titan-ops features/ovc-function/design.md#function-billing): twice the VM price to
+    // the GiB-hour (85 d, the VM `s` tier of 170 d for 2 GiB) on the memory of the size, in whole dong. Written here as constants
+    // on purpose, like the table above, and checked against the set of sizes the Domain names so a size without a price (or one
+    // nothing offers) fails.
     [Fact]
-    public void SeededFunctionSizes_AreTheFiveSizes_AtTheProvisionalPrices()
+    public void SeededFunctionSizes_AreTheFiveSizes_AtTwiceTheVmPriceToTheGiBHour()
     {
-        (int MemoryMiB, decimal Price)[] approved = [(128, 28m), (256, 39m), (512, 60m), (1024, 102m), (2048, 187m)];
+        (int MemoryMiB, decimal Price)[] approved = [(128, 21m), (256, 43m), (512, 85m), (1024, 170m), (2048, 340m)];
         using var db = NewContext();
         var seeded = db.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(FunctionSize))!
             .GetSeedData()
