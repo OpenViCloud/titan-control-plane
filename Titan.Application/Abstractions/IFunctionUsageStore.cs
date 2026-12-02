@@ -2,7 +2,8 @@ namespace Titan.Application.Abstractions;
 
 /// The function instances the worker counted, table core.function_usage_samples (titan-ops features/ovc-function/design.md#function-billing):
 /// a read-side table, not an aggregate. The worker sends, every minute, how many instances of each function are alive at
-/// each memory; one sample is one minute of each of them, and the function meter sums them over a closed bucket.
+/// each memory, plus the minutes of the cron runs that ended in the minute before; one sample is one minute of each of
+/// them, and the function meter sums them over a closed bucket.
 public interface IFunctionUsageStore
 {
     /// Writes the samples. One whose (FunctionId, MemoryMiB, SampledAt) is already stored is skipped, so a batch sent

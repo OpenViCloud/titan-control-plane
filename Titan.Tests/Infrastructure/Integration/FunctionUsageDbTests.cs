@@ -134,8 +134,8 @@ public class FunctionUsageDbTests(PostgresFixture pg)
         Assert.Equal(UsageResourceType.Function, record.ResourceType);
         Assert.Equal(bucket, record.Bucket);
         Assert.Equal(3, record.Quantity);
-        Assert.Equal(102m, record.UnitPricePerHour.PerUnit);       // the migration's seed row of the 1024 MiB size
-        Assert.Equal(5.1m, record.Cost);                            // 102 d an hour x 3 / 60
+        Assert.Equal(170m, record.UnitPricePerHour.PerUnit);       // the migration's seed row of the 1024 MiB size
+        Assert.Equal(8.5m, record.Cost);                            // 170 d an hour x 3 / 60
         Assert.Equal("metered (1024 MiB)", record.ResourceName);
         Assert.Equal(FunctionUsageResource.IdOf(function.Id, 1024), record.ResourceId);
         // The token in the column is the one the raw insert wrote, not the member name.

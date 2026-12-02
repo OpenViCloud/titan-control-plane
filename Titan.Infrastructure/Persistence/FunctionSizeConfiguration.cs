@@ -21,9 +21,9 @@ public class FunctionSizeConfiguration : IEntityTypeConfiguration<FunctionSize>
         SeedSizes(builder);
     }
 
-    // Twice the VM price to the GiB-hour (85 d, the VM `s` tier of 170 d for 2 GiB) on the memory of the size, which covers the
-    // sandbox each instance holds on the host (titan-ops features/ovc-function/design.md#function-billing). Whole dong, a
-    // decision of the catalog.
+    // The VM price is 85 d to the GiB-hour (the `s` tier, 170 d for 2 GiB); a function is billed twice that, 170 d to the
+    // GiB-hour, on the memory of its size, in whole dong (21.25 is 21, 42.5 is 43)
+    // (titan-ops features/catalog/design.md#function-sizes). A decision of the catalog.
     private static void SeedSizes(EntityTypeBuilder<FunctionSize> builder)
     {
         builder.HasData(
