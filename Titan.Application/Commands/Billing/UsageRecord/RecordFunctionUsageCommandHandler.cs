@@ -5,7 +5,8 @@ using Titan.Application.Services.Billing.Metering;
 
 namespace Titan.Application.Commands.Billing.UsageRecord;
 
-// The worker's counts for one function cluster, the instances alive and the minutes of the cron runs that ended (titan-ops features/ovc-function/design.md#function-billing). Changes no
+// The worker's counts for one function cluster, the instances alive and the minutes of the cron runs that ended
+// (titan-ops features/ovc-function/design.md#function-billing). Changes no
 // resource's status and reads no function: the count is what the cluster held, and it is billed whatever became of the
 // function after (the meter names it when its row is still there). A cluster that is not the function cluster is
 // CLUSTER_NOT_FOUND, like every route the worker of a function cluster calls. Authenticated by X-Internal-Token at the endpoint.
