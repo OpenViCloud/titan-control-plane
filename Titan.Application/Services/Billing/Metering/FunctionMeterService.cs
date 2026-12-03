@@ -12,7 +12,7 @@ namespace Titan.Application.Services.Billing.Metering;
 /// skipped.
 public interface IFunctionMeterService : IMeter;
 
-/// Bills the minutes a function's instances were alive (titan-ops features/ovc-function/design.md#function-billing). Unlike the
+/// Bills the minutes a function's instances were alive and its cron runs ran (titan-ops features/ovc-function/design.md#function-billing). Unlike the
 /// other meters it reads no state of Titan that its billing depends on (it reads the function's name for the record, with a
 /// fallback when the row is gone): a function that scaled to zero has none, and what ran is what the worker
 /// counted. At a tick it bills every bucket that closed in the hour before it, from the samples taken in each, so a

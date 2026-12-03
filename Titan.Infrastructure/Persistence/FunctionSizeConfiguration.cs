@@ -21,17 +21,17 @@ public class FunctionSizeConfiguration : IEntityTypeConfiguration<FunctionSize>
         SeedSizes(builder);
     }
 
-    // Provisional prices, 85 d to the GiB-hour of the host memory (the size plus the 210 MiB the Kata sandbox holds), the
-    // price of a VM per GiB; the real ones wait for the measure on the function server machine
-    // (titan-ops features/ovc-function/design.md#function-billing). Whole dong, a decision of the catalog.
+    // The VM price is 85 d to the GiB-hour (the `s` tier, 170 d for 2 GiB); a function is billed twice that, 170 d to the
+    // GiB-hour, on the memory of its size, in whole dong (21.25 is 21, 42.5 is 43)
+    // (titan-ops features/catalog/design.md#function-sizes). A decision of the catalog.
     private static void SeedSizes(EntityTypeBuilder<FunctionSize> builder)
     {
         builder.HasData(
-            Row(128, 28m),
-            Row(256, 39m),
-            Row(512, 60m),
-            Row(1024, 102m),
-            Row(2048, 187m));
+            Row(128, 21m),
+            Row(256, 43m),
+            Row(512, 85m),
+            Row(1024, 170m),
+            Row(2048, 340m));
     }
 
     // FunctionSize has a private ctor and a validating factory, so HasData maps by property name.

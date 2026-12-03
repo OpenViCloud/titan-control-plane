@@ -1,7 +1,7 @@
 namespace Titan.Infrastructure.Persistence;
 
 /// <summary>
-/// Not a domain aggregate: one row of the instances the worker counted (titan-ops features/ovc-function/design.md#function-billing).
+/// Not a domain aggregate: one row of the instances (and cron-run minutes) the worker counted (titan-ops features/ovc-function/design.md#function-billing).
 /// Written by the worker's batch, summed by the function meter, deleted by the meter after seven days.
 /// </summary>
 public class FunctionUsageSample

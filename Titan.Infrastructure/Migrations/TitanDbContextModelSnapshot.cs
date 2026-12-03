@@ -724,27 +724,27 @@ namespace Titan.Infrastructure.Migrations
                         new
                         {
                             MemoryMiB = 128,
-                            PricePerHour = 28m
+                            PricePerHour = 21m
                         },
                         new
                         {
                             MemoryMiB = 256,
-                            PricePerHour = 39m
+                            PricePerHour = 43m
                         },
                         new
                         {
                             MemoryMiB = 512,
-                            PricePerHour = 60m
+                            PricePerHour = 85m
                         },
                         new
                         {
                             MemoryMiB = 1024,
-                            PricePerHour = 102m
+                            PricePerHour = 170m
                         },
                         new
                         {
                             MemoryMiB = 2048,
-                            PricePerHour = 187m
+                            PricePerHour = 340m
                         });
                 });
 

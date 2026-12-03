@@ -46,6 +46,6 @@ public class FunctionSizesHostTests(FunctionUploadHostTests.FunctionHostFactory 
         var rows = sizes.RootElement.EnumerateArray()
             .Select(s => (s.GetProperty("memoryMiB").GetInt32(), s.GetProperty("cpuMillicores").GetInt32(), s.GetProperty("pricePerHour").GetDecimal()))
             .ToArray();
-        Assert.Equal([(128, 125, 28m), (256, 250, 39m), (512, 500, 60m), (1024, 1000, 102m), (2048, 2000, 187m)], rows);
+        Assert.Equal([(128, 125, 21m), (256, 250, 43m), (512, 500, 85m), (1024, 1000, 170m), (2048, 2000, 340m)], rows);
     }
 }

@@ -8,7 +8,8 @@ using Titan.Application.Commands.Billing.UsageRecord.Contracts;
 
 namespace Titan.Infrastructure.Endpoints.Internal;
 
-// The worker's instance counts for one function cluster, sent every minute (titan-ops features/ovc-function/design.md#function-billing).
+// The worker's counts for one function cluster, sent every minute (titan-ops features/ovc-function/design.md#function-billing):
+// the instances alive and the minutes of the cron runs that just ended, in one count of each function and memory.
 // Not an observation and not the end of a request: it changes no resource's status. 204 also when nothing was written.
 //
 // A count is read on its own: one the control plane cannot read (not an object; an id missing, empty, all zeros or not a
