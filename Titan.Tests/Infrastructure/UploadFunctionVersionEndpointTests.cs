@@ -129,6 +129,7 @@ public sealed class UploadFunctionVersionEndpointTests : IDisposable
     [InlineData("""{"handler":"main.handler"}""")]
     [InlineData("""{"runtime":"python3.15","memoryMiB":100}""")]
     [InlineData("""{"runtime":"python3.15","timeoutSeconds":301}""")]
+    [InlineData("""{"runtime":"python3.15","timeoutSeconds":14}""")]
     [InlineData("""{"runtime":"python3.15","handler":"../main"}""")]
     public async Task AConfigThatIsNotOne_Is400(string config)
     {
@@ -157,6 +158,26 @@ public sealed class UploadFunctionVersionEndpointTests : IDisposable
     {
         Assert.Equal(51L * 1024 * 1024, UploadFunctionVersionEndpoint.MaxBodyBytes);
         Assert.True(typeof(Titan.Infrastructure.Auth.IRequiresIdempotencyKey).IsAssignableFrom(typeof(UploadFunctionVersionEndpoint)));
+    }
+
+    [Theory]
+    [InlineData(14, false)]
+    [InlineData(15, true)]
+    [InlineData(300, true)]
+    [InlineData(301, false)]
+    public void TheTimeout_IsFrom15To300Seconds(int seconds, bool valid)
+    {
+        var result = new UploadFunctionVersionConfigValidator().TestValidate(new UploadFunctionVersionConfig("python3.15", "main.handler", null, seconds));
+
+        Assert.Equal(valid, result.IsValid);
+    }
+
+    [Fact]
+    public void ATimeoutOutOfRange_SaysTheRange()
+    {
+        var result = new UploadFunctionVersionConfigValidator().TestValidate(new UploadFunctionVersionConfig("python3.15", "main.handler", null, 14));
+
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "'timeoutSeconds' is 15 to 300.");
     }
 
     [Theory]
