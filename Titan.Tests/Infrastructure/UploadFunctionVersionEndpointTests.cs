@@ -172,6 +172,14 @@ public sealed class UploadFunctionVersionEndpointTests : IDisposable
         Assert.Equal(valid, result.IsValid);
     }
 
+    [Fact]
+    public void ATimeoutOutOfRange_SaysTheRange()
+    {
+        var result = new UploadFunctionVersionConfigValidator().TestValidate(new UploadFunctionVersionConfig("python3.15", "main.handler", null, 14));
+
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "'timeoutSeconds' is 15 to 300.");
+    }
+
     [Theory]
     [InlineData("main.handler", true)]
     [InlineData("pkg.module.handler", true)]

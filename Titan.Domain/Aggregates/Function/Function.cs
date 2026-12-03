@@ -153,7 +153,7 @@ public partial class Function : IAggregateRoot
     }
 
     /// 15 to 300 seconds (titan-ops features/ovc-function/design.md#function-limits): the timeout also bounds the pod start of a
-    /// cold call and of a cron run, so a value under that start time ends in 504 or DeadlineExceeded.
+    /// cold call and of a cron run, so a value under that start time ends in 504 or DeadlineExceeded (15 is the least that passed on dev, not a guarantee).
     public static bool IsATimeout(int timeoutSeconds) =>
         timeoutSeconds >= MinTimeoutSeconds && timeoutSeconds <= MaxTimeoutSeconds;
 
