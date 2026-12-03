@@ -29,7 +29,7 @@ public partial class Function : IAggregateRoot
     public const int MinMemoryMiB = 128;
     public const int MaxMemoryMiB = 2048;
     public const int DefaultMemoryMiB = 128;
-    public const int MinTimeoutSeconds = 1;
+    public const int MinTimeoutSeconds = 15;
     public const int MaxTimeoutSeconds = 300;
     public const int DefaultTimeoutSeconds = 30;
 
@@ -152,7 +152,8 @@ public partial class Function : IAggregateRoot
         return null;
     }
 
-    /// 1 to 300 seconds for an HTTP function (titan-ops features/ovc-function/design.md#function-limits).
+    /// 15 to 300 seconds (titan-ops features/ovc-function/design.md#function-limits): the timeout also bounds the pod start of a
+    /// cold call and of a cron run, so a value under that start time ends in 504 or DeadlineExceeded.
     public static bool IsATimeout(int timeoutSeconds) =>
         timeoutSeconds >= MinTimeoutSeconds && timeoutSeconds <= MaxTimeoutSeconds;
 
