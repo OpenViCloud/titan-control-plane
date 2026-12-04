@@ -21,12 +21,12 @@ public class FunctionSizeServiceTests
     [Fact]
     public async Task List_IsSmallestFirst_WithTheCpuThatGoesWithTheMemory_AndThePriceAnHour()
     {
-        var (_, repo, _) = Build(Size(2048, 187m), Size(128, 28m), Size(512, 60m));
+        var (_, repo, _) = Build(Size(2048, 187m), Size(256, 28m), Size(512, 60m));
 
         List<FunctionSizeQueryResult> list = await new ListFunctionSizesQueryHandler(repo).HandleAsync(new ListFunctionSizesQuery());
 
-        Assert.Equal(new[] { 128, 512, 2048 }, list.Select(s => s.MemoryMiB).ToArray());
-        Assert.Equal(new[] { 125, 500, 2000 }, list.Select(s => s.CpuMillicores).ToArray());
+        Assert.Equal(new[] { 256, 512, 2048 }, list.Select(s => s.MemoryMiB).ToArray());
+        Assert.Equal(new[] { 250, 500, 2000 }, list.Select(s => s.CpuMillicores).ToArray());
         Assert.Equal(new[] { 28m, 60m, 187m }, list.Select(s => s.PricePerHour).ToArray());
     }
 

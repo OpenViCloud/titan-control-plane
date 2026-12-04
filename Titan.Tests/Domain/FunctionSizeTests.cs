@@ -10,7 +10,7 @@ namespace Titan.Tests.Domain;
 public class FunctionSizeTests
 {
     [Fact]
-    public void ASize_IsOneOfTheFiveMemories_WithAPriceAboveZero()
+    public void ASize_IsOneOfTheFourMemories_WithAPriceAboveZero()
     {
         var size = FunctionSize.Create(256, 39m);
 
@@ -32,10 +32,19 @@ public class FunctionSizeTests
     [InlineData(-1)]
     public void APrice_OfZeroOrLess_IsRefused_AFunctionSizeIsNeverFree(int price)
     {
-        Assert.Throws<ArgumentException>(() => FunctionSize.Create(128, price));
-        FunctionSize size = FunctionSize.Create(128, 28m);
+        Assert.Throws<ArgumentException>(() => FunctionSize.Create(256, price));
+        FunctionSize size = FunctionSize.Create(256, 43m);
         Assert.Throws<ArgumentException>(() => size.ChangePrice(price));
-        Assert.Equal(28m, size.PricePerHour.PerUnit);
+        Assert.Equal(43m, size.PricePerHour.PerUnit);
+    }
+
+    [Theory]
+    [InlineData(128)]    // the size dropped from the catalog
+    [InlineData(384)]
+    [InlineData(4096)]
+    public void ASize_ThatIsNotOneOfTheFour_IsRefused(int memoryMiB)
+    {
+        Assert.Throws<ArgumentException>(() => FunctionSize.Create(memoryMiB, 43m));
     }
 
     [Fact]

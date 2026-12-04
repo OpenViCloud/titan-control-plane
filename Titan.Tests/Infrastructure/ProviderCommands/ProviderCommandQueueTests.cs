@@ -1068,6 +1068,8 @@ public class ProviderCommandQueueTests
         Assert.Equal(["defaultCpu", "defaultMemoryMiB", "maxCpu", "maxMemoryMiB"],
             limits.EnumerateObject().Select(f => f.Name).Order(StringComparer.Ordinal));
         Assert.Equal(128, limits.GetProperty("defaultMemoryMiB").GetInt32());
+        // the namespace default is the container beside the function, never the default size of a function (256)
+        Assert.Equal(Titan.Domain.Aggregates.Function.Function.SidecarMemoryMiB, limits.GetProperty("defaultMemoryMiB").GetInt32());
         Assert.Equal(2048, limits.GetProperty("maxMemoryMiB").GetInt32());
         Assert.Equal("125m", limits.GetProperty("defaultCpu").GetString());
         Assert.Equal("2000m", limits.GetProperty("maxCpu").GetString());

@@ -27,7 +27,7 @@ public class FunctionMeterServiceTests
 
     private readonly FakeFunctionUsageStore _usage = new();
     private readonly StubSizes _sizes = new(
-        FunctionSize.Create(128, 28m), FunctionSize.Create(256, 39m), FunctionSize.Create(512, 60m),
+        FunctionSize.Create(256, 39m), FunctionSize.Create(512, 60m),
         FunctionSize.Create(1024, 102m), FunctionSize.Create(2048, 187m));
     private readonly FakeUsageRecordRepository _records = new();
 
@@ -62,7 +62,7 @@ public class FunctionMeterServiceTests
     [Fact]
     public async Task TheBucketTheTickIsIn_IsNotBilledYet_ItsSamplesWaitForTheTickAfterIt()
     {
-        _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 128, Bucket.AddMinutes(10).AddSeconds(5), 1));
+        _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 256, Bucket.AddMinutes(10).AddSeconds(5), 1));
 
         int inserted = await Meter().RunTickAsync(Now, default);
 
@@ -73,7 +73,7 @@ public class FunctionMeterServiceTests
     [Fact]
     public async Task ASecondTickOfTheSameBucket_IsANoOp()
     {
-        Count(FunctionA, 128, 0, 1);
+        Count(FunctionA, 256, 0, 1);
         await Meter().RunTickAsync(Now, default);
 
         int again = await Meter().RunTickAsync(Now.AddSeconds(30), default);
@@ -85,25 +85,25 @@ public class FunctionMeterServiceTests
     [Fact]
     public async Task AFunctionWithNoSampleInTheBucket_CostsNothing_NoRecordAtAll()
     {
-        Count(FunctionA, 128, 0, 1);
-        _usage.Readings.Add(new FunctionUsageReading(FunctionB, TenantId, 128, Bucket.AddMinutes(-70), 1));   // before the hour the tick looks back on
+        Count(FunctionA, 256, 0, 1);
+        _usage.Readings.Add(new FunctionUsageReading(FunctionB, TenantId, 256, Bucket.AddMinutes(-70), 1));   // before the hour the tick looks back on
 
         await Meter().RunTickAsync(Now, default);
 
         UsageRecord record = Assert.Single(_records.All);
-        Assert.Equal(FunctionUsageResource.IdOf(FunctionA, 128), record.ResourceId);
+        Assert.Equal(FunctionUsageResource.IdOf(FunctionA, 256), record.ResourceId);
     }
 
     [Fact]
     public async Task TwoSizesOfOneFunctionInOneBucket_AreTwoRecords_EachAtItsOwnPrice()
     {
-        Count(FunctionA, 128, 0, 1);
-        Count(FunctionA, 256, 5, 1);
+        Count(FunctionA, 256, 0, 1);
+        Count(FunctionA, 512, 5, 1);
 
         int inserted = await Meter().RunTickAsync(Now, default);
 
         Assert.Equal(2, inserted);
-        Assert.Equal(new[] { 28m, 39m }, _records.All.OrderBy(r => r.UnitPricePerHour.PerUnit).Select(r => r.UnitPricePerHour.PerUnit).ToArray());
+        Assert.Equal(new[] { 39m, 60m }, _records.All.OrderBy(r => r.UnitPricePerHour.PerUnit).Select(r => r.UnitPricePerHour.PerUnit).ToArray());
         Assert.Equal(2, _records.All.Select(r => r.ResourceId).Distinct().Count());
     }
 
@@ -121,21 +121,38 @@ public class FunctionMeterServiceTests
         Assert.Equal(60m, record.UnitPricePerHour.PerUnit);
     }
 
+    // The 128 MiB size is gone from the catalog, but an instance of it can still be running (a version made before): it is
+    // billed as the smallest size left, with its minutes, never as a missing size and never at a lower price.
     [Fact]
-    public async Task AFunctionWhoseRowIsGone_IsBilledStill_UnderItsId()
+    public async Task AnInstanceOfTheDroppedSize128_IsBilledAs256_WithItsMinutes()
     {
-        Count(FunctionA, 128, 0, 1);    // no name registered: the function row was deleted
+        Count(FunctionA, 128, 0, 1);
+        Count(FunctionA, 256, 5, 2);
 
         await Meter().RunTickAsync(Now, default);
 
-        Assert.Equal("aaaaaaaa (128 MiB)", Assert.Single(_records.All).ResourceName);
+        UsageRecord record = Assert.Single(_records.All);
+        Assert.Equal(FunctionUsageResource.IdOf(FunctionA, 256), record.ResourceId);
+        Assert.Equal(3, record.Quantity);
+        Assert.Equal(39m, record.UnitPricePerHour.PerUnit);
+        Assert.Equal("aaaaaaaa (256 MiB)", record.ResourceName);
+    }
+
+    [Fact]
+    public async Task AFunctionWhoseRowIsGone_IsBilledStill_UnderItsId()
+    {
+        Count(FunctionA, 256, 0, 1);    // no name registered: the function row was deleted
+
+        await Meter().RunTickAsync(Now, default);
+
+        Assert.Equal("aaaaaaaa (256 MiB)", Assert.Single(_records.All).ResourceName);
     }
 
     [Fact]
     public async Task ASizeMissingFromTheCatalog_FailsTheWholeTick_WritingNothing_NotAZeroPrice()
     {
         _sizes.Remove(256);
-        Count(FunctionA, 128, 0, 1);     // would be billed
+        Count(FunctionA, 256, 0, 1);     // would be billed
         Count(FunctionB, 256, 0, 1);     // the size that is gone
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => Meter().RunTickAsync(Now, default));
@@ -146,7 +163,7 @@ public class FunctionMeterServiceTests
     [Fact]
     public async Task MoreMemoryThanTheLargestSize_FailsTheWholeTick_WritingNothing()
     {
-        Count(FunctionA, 128, 0, 1);
+        Count(FunctionA, 256, 0, 1);
         Count(FunctionB, 4096, 0, 1);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => Meter().RunTickAsync(Now, default));
@@ -157,8 +174,8 @@ public class FunctionMeterServiceTests
     [Fact]
     public async Task ATickDeletesTheSamplesOlderThanSevenDays_AndKeepsTheRest()
     {
-        _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 128, Now.AddDays(-8), 1));
-        Count(FunctionA, 128, 0, 1);
+        _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 256, Now.AddDays(-8), 1));
+        Count(FunctionA, 256, 0, 1);
 
         await Meter().RunTickAsync(Now, default);
 
@@ -169,7 +186,7 @@ public class FunctionMeterServiceTests
     [Fact]
     public async Task ATickWithNoSample_StillDeletesTheOldOnes()
     {
-        _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 128, Now.AddDays(-8), 1));
+        _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 256, Now.AddDays(-8), 1));
 
         await Meter().RunTickAsync(Now, default);
 
@@ -179,7 +196,7 @@ public class FunctionMeterServiceTests
     [Fact]
     public async Task AOneMinuteMeter_BillsTheMinuteThatClosed()
     {
-        Count(FunctionA, 128, 3, 1);                               // 09:03:30
+        Count(FunctionA, 256, 3, 1);                               // 09:03:30
         var tick = new DateTimeOffset(2026, 11, 30, 9, 4, 2, TimeSpan.Zero);
 
         await Meter(intervalMinutes: 1).RunTickAsync(tick, default);
@@ -195,7 +212,7 @@ public class FunctionMeterServiceTests
     [Fact]
     public async Task ABucketAnEarlierTickMissed_WithinTheHour_IsBilledByTheNextTick()
     {
-        _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 128, Bucket.AddMinutes(-30).AddSeconds(30), 2));   // 08:30
+        _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 256, Bucket.AddMinutes(-30).AddSeconds(30), 2));   // 08:30
 
         int inserted = await Meter().RunTickAsync(Now, default);
 
@@ -209,7 +226,7 @@ public class FunctionMeterServiceTests
     public async Task EveryClosedBucketOfTheHour_IsBilled_EachInItsOwnRecord()
     {
         for (int minutesBack = 0; minutesBack < 60; minutesBack += 10)
-            _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 128, Bucket.AddMinutes(-minutesBack).AddSeconds(30), 1));
+            _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 256, Bucket.AddMinutes(-minutesBack).AddSeconds(30), 1));
 
         int inserted = await Meter().RunTickAsync(Now, default);
 
@@ -220,7 +237,7 @@ public class FunctionMeterServiceTests
     [Fact]
     public async Task ABucketThatBeganBeforeTheHour_IsNotBilled()
     {
-        _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 128, Bucket.AddMinutes(-60).AddSeconds(30), 1));   // 08:00
+        _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 256, Bucket.AddMinutes(-60).AddSeconds(30), 1));   // 08:00
 
         int inserted = await Meter().RunTickAsync(Now, default);
 
@@ -231,9 +248,9 @@ public class FunctionMeterServiceTests
     [Fact]
     public async Task ABucketAlreadyBilled_GetsNoSecondRecord_WhenALaterTickLooksBackOnIt()
     {
-        Count(FunctionA, 128, 0, 1);
+        Count(FunctionA, 256, 0, 1);
         await Meter().RunTickAsync(Now, default);
-        _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 128, Bucket.AddMinutes(10).AddSeconds(30), 1));
+        _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 256, Bucket.AddMinutes(10).AddSeconds(30), 1));
 
         int later = await Meter().RunTickAsync(Now.AddMinutes(10), default);
 
@@ -245,7 +262,7 @@ public class FunctionMeterServiceTests
     public async Task ASizeMissingInAnEarlierBucketOfTheHour_FailsTheWholeTick_WritingNothing()
     {
         _sizes.Remove(256);
-        Count(FunctionA, 128, 0, 1);
+        Count(FunctionA, 256, 0, 1);
         _usage.Readings.Add(new FunctionUsageReading(FunctionB, TenantId, 256, Bucket.AddMinutes(-40).AddSeconds(30), 1));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => Meter().RunTickAsync(Now, default));
@@ -258,7 +275,7 @@ public class FunctionMeterServiceTests
     {
         var tick = new DateTimeOffset(2026, 11, 30, 10, 0, 2, TimeSpan.Zero);
         for (int minute = -1; minute <= 60; minute++)
-            _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 128, Bucket.AddMinutes(minute).AddSeconds(30), 1));
+            _usage.Readings.Add(new FunctionUsageReading(FunctionA, TenantId, 256, Bucket.AddMinutes(minute).AddSeconds(30), 1));
 
         int inserted = await Meter(intervalMinutes: 1).RunTickAsync(tick, default);
 

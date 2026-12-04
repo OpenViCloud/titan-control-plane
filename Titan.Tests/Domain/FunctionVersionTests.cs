@@ -174,18 +174,18 @@ public class FunctionVersionTests
     }
 
     [Theory]
-    [InlineData(128, true)]
     [InlineData(256, true)]
     [InlineData(512, true)]
     [InlineData(1024, true)]
     [InlineData(2048, true)]
+    [InlineData(128, false)]
     [InlineData(0, false)]
     [InlineData(127, false)]
     [InlineData(200, false)]
     [InlineData(384, false)]
     [InlineData(1536, false)]
     [InlineData(2176, false)]
-    public void IsAMemorySize_IsOneOfTheFiveSizes(int memoryMiB, bool expected)
+    public void IsAMemorySize_IsOneOfTheFourSizes(int memoryMiB, bool expected)
     {
         Assert.Equal(expected, Function.IsAMemorySize(memoryMiB));
     }
@@ -193,7 +193,8 @@ public class FunctionVersionTests
     [Fact]
     public void TheSizes_AreInOrder_AndTheDefaultAndTheLargestAreOnThem()
     {
-        Assert.Equal(new[] { 128, 256, 512, 1024, 2048 }, Function.MemorySizesMiB);
+        Assert.Equal(new[] { 256, 512, 1024, 2048 }, Function.MemorySizesMiB);
+        Assert.Equal(256, Function.DefaultMemoryMiB);
         Assert.Contains(Function.DefaultMemoryMiB, Function.MemorySizesMiB);
         Assert.Equal(Function.MaxMemoryMiB, Function.MemorySizesMiB[^1]);
         Assert.Equal(Function.MinMemoryMiB, Function.MemorySizesMiB[0]);
@@ -211,9 +212,10 @@ public class FunctionVersionTests
     }
 
     [Theory]
-    [InlineData(100, 128)]
-    [InlineData(128, 128)]
-    [InlineData(129, 256)]
+    [InlineData(100, 256)]      // a version of the dropped 128 MiB size is billed as the smallest size left
+    [InlineData(128, 256)]
+    [InlineData(256, 256)]
+    [InlineData(257, 512)]
     [InlineData(384, 512)]
     [InlineData(2048, 2048)]
     public void TheSizeAMemoryIsBilledAs_IsTheSmallestSizeThatHoldsIt(int memoryMiB, int size)
@@ -245,5 +247,16 @@ public class FunctionVersionTests
         Assert.Equal(43520, Function.TenantQuotaMemoryMiB);
         Assert.Equal(125, Function.DefaultCpuMillicores);
         Assert.Equal(2000, Function.MaxCpuMillicores);
+    }
+
+    // The container beside the function in its pod (the queue-proxy) is sized by the namespace's defaults, not by the size
+    // a function is made at: dropping the 128 MiB size must not move the quota, the limit range or the CPU default.
+    [Fact]
+    public void TheDefaultsOfTheContainerBesideTheFunction_AreNotTheDefaultSizeOfAFunction()
+    {
+        Assert.Equal(128, Function.SidecarMemoryMiB);
+        Assert.NotEqual(Function.DefaultMemoryMiB, Function.SidecarMemoryMiB);
+        Assert.Equal(Function.MaxInstancesPerTenant * (Function.MaxMemoryMiB + Function.SidecarMemoryMiB), Function.TenantQuotaMemoryMiB);
+        Assert.Equal(Function.DefaultCpuMillicores, Function.CpuMillicoresOf(Function.SidecarMemoryMiB));
     }
 }

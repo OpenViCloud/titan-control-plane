@@ -349,7 +349,7 @@ public class ProviderCommandQueue(IProviderCommandRepository repository, TimePro
                 },
                 containerLimits = new
                 {
-                    defaultMemoryMiB = FunctionAggregate.DefaultMemoryMiB,
+                    defaultMemoryMiB = FunctionAggregate.SidecarMemoryMiB,
                     maxMemoryMiB = FunctionAggregate.MaxMemoryMiB,
                     defaultCpu = Millicores(FunctionAggregate.DefaultCpuMillicores),
                     maxCpu = Millicores(FunctionAggregate.MaxCpuMillicores),

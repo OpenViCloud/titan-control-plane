@@ -8,7 +8,7 @@ using Titan.Infrastructure.Persistence;
 namespace Titan.Tests.Api;
 
 /// The sizes of a function through the host as Program.cs wires it (titan-ops features/ovc-function/design.md#function-billing):
-/// the migration's five rows, the CPU that goes with each, and the bearer the route asks for.
+/// the migration's four rows, the CPU that goes with each, and the bearer the route asks for.
 // FullHost — its own CI process, for the reason CatalogContractTests gives.
 [Trait("Category", "FullHost")]
 [Collection("Http")]
@@ -24,7 +24,7 @@ public class FunctionSizesHostTests(FunctionUploadHostTests.FunctionHostFactory 
     }
 
     [Fact]
-    public async Task TheSizes_AreTheFiveOfTheMigration_SmallestFirst_WithTheCpuAndThePriceAnHour()
+    public async Task TheSizes_AreTheFourOfTheMigration_SmallestFirst_WithTheCpuAndThePriceAnHour()
     {
         Tenant tenant = Tenant.CreatePending("t-" + Guid.NewGuid().ToString("N")[..8], "kc-" + Guid.NewGuid());
         tenant.Approve();
@@ -46,6 +46,6 @@ public class FunctionSizesHostTests(FunctionUploadHostTests.FunctionHostFactory 
         var rows = sizes.RootElement.EnumerateArray()
             .Select(s => (s.GetProperty("memoryMiB").GetInt32(), s.GetProperty("cpuMillicores").GetInt32(), s.GetProperty("pricePerHour").GetDecimal()))
             .ToArray();
-        Assert.Equal([(128, 125, 21m), (256, 250, 43m), (512, 500, 85m), (1024, 1000, 170m), (2048, 2000, 340m)], rows);
+        Assert.Equal([(256, 250, 43m), (512, 500, 85m), (1024, 1000, 170m), (2048, 2000, 340m)], rows);
     }
 }
