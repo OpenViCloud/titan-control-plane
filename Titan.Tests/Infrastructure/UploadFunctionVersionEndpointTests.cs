@@ -128,6 +128,7 @@ public sealed class UploadFunctionVersionEndpointTests : IDisposable
     [InlineData("not json")]
     [InlineData("""{"handler":"main.handler"}""")]
     [InlineData("""{"runtime":"python3.15","memoryMiB":100}""")]
+    [InlineData("""{"runtime":"python3.15","memoryMiB":128}""")]   // the size dropped from the catalog
     [InlineData("""{"runtime":"python3.15","timeoutSeconds":301}""")]
     [InlineData("""{"runtime":"python3.15","timeoutSeconds":14}""")]
     [InlineData("""{"runtime":"python3.15","handler":"../main"}""")]

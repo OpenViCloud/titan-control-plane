@@ -32,7 +32,8 @@ public partial class Function : IAggregateRoot
     /// The size a version is made at when the customer names none.
     public const int DefaultMemoryMiB = 256;
     /// The container beside the function in its pod (Knative's queue-proxy) holds no size of its own: the namespace's limit
-    /// range gives it this memory and DefaultCpuMillicores of CPU. Not a size a customer picks, and not the default size.
+    /// range gives it this memory as both its reserve and its cap, and DefaultCpuMillicores as its CPU cap. Not a size a
+    /// customer picks, and not the default size.
     public const int SidecarMemoryMiB = 128;
     public const int MinTimeoutSeconds = 15;
     public const int MaxTimeoutSeconds = 300;

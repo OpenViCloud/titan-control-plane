@@ -201,7 +201,7 @@ public class FunctionVersionTests
     }
 
     [Theory]
-    [InlineData(128, 125)]
+    [InlineData(128, 125)]    // not a size: the CPU default of the container beside the function (DefaultCpuMillicores)
     [InlineData(256, 250)]
     [InlineData(512, 500)]
     [InlineData(1024, 1000)]
@@ -250,7 +250,8 @@ public class FunctionVersionTests
     }
 
     // The container beside the function in its pod (the queue-proxy) is sized by the namespace's defaults, not by the size
-    // a function is made at: dropping the 128 MiB size must not move the quota, the limit range or the CPU default.
+    // a function is made at: dropping the 128 MiB size must not move the tenant quota or the CPU default (the limit range
+    // value is pinned in ProviderCommandQueueTests).
     [Fact]
     public void TheDefaultsOfTheContainerBesideTheFunction_AreNotTheDefaultSizeOfAFunction()
     {

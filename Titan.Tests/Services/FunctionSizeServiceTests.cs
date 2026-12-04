@@ -48,12 +48,14 @@ public class FunctionSizeServiceTests
         Assert.Equal(1, repo.SaveCount);
     }
 
-    [Fact]
-    public async Task UpdatePrice_OfASizeThatDoesNotExist_IsNotFound_AndRecordsNothing()
+    [Theory]
+    [InlineData(384)]
+    [InlineData(128)]    // the size dropped from the catalog: its row is gone, so there is no price to change
+    public async Task UpdatePrice_OfASizeThatDoesNotExist_IsNotFound_AndRecordsNothing(int memoryMiB)
     {
         var (handler, repo, audit) = Build(Size(256, 39m));
 
-        var ex = await Assert.ThrowsAsync<NotFoundException>(() => handler.HandleAsync(new UpdateFunctionSizePriceCommand(384, 45m)));
+        var ex = await Assert.ThrowsAsync<NotFoundException>(() => handler.HandleAsync(new UpdateFunctionSizePriceCommand(memoryMiB, 45m)));
 
         Assert.Equal("FUNCTION_SIZE_NOT_FOUND", ex.Code);
         Assert.Empty(audit.Staged);

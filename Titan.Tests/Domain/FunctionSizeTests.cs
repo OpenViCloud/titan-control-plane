@@ -20,6 +20,7 @@ public class FunctionSizeTests
 
     [Theory]
     [InlineData(0)]
+    [InlineData(128)]    // the size dropped from the catalog
     [InlineData(384)]
     [InlineData(4096)]
     public void ASize_OfAMemoryThatIsNotOneOfThem_IsRefused(int memoryMiB)
@@ -36,15 +37,6 @@ public class FunctionSizeTests
         FunctionSize size = FunctionSize.Create(256, 43m);
         Assert.Throws<ArgumentException>(() => size.ChangePrice(price));
         Assert.Equal(43m, size.PricePerHour.PerUnit);
-    }
-
-    [Theory]
-    [InlineData(128)]    // the size dropped from the catalog
-    [InlineData(384)]
-    [InlineData(4096)]
-    public void ASize_ThatIsNotOneOfTheFour_IsRefused(int memoryMiB)
-    {
-        Assert.Throws<ArgumentException>(() => FunctionSize.Create(memoryMiB, 43m));
     }
 
     [Fact]

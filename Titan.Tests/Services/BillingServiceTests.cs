@@ -256,7 +256,7 @@ public class BillingServiceTests
                 UsageResourceType.Compute => UsageRecord.CreateCompute(VmId, VmName, TenantId, T0, 10, Rate.Of(6000m), "SGD"),
                 UsageResourceType.Disk => UsageRecord.CreateDisk(Guid.NewGuid(), "data-vol", TenantId, T0, 10, 40, Rate.Of(300m), "SGD"),
                 UsageResourceType.Snapshot => UsageRecord.CreateSnapshot(Guid.NewGuid(), "snap", TenantId, T0, 10, Rate.Of(6000m), "SGD"),
-                UsageResourceType.Function => UsageRecord.CreateFunction(Guid.NewGuid(), 128, "api", TenantId, T0, T0.AddMinutes(10), 10, 10, Rate.Of(60m), "SGD"),
+                UsageResourceType.Function => UsageRecord.CreateFunction(Guid.NewGuid(), 256, "api", TenantId, T0, T0.AddMinutes(10), 10, 10, Rate.Of(60m), "SGD"),
                 _ => throw new InvalidOperationException($"build a record of {type} here, then the summary must count it")
             });
         }
