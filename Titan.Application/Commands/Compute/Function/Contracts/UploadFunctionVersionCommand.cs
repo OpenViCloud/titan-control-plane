@@ -1,3 +1,5 @@
+using FunctionAggregate = Titan.Domain.Aggregates.Function.Function;
+
 namespace Titan.Application.Commands.Compute.Function.Contracts;
 
 // One upload (titan-ops features/ovc-function/design.md#code-storage): the function from the route, the config part of
@@ -16,4 +18,6 @@ public record UploadFunctionVersionCommand(
     IReadOnlyDictionary<string, string> Env,
     IReadOnlyDictionary<string, UploadFunctionSecretRef> Secrets,
     string? Schedule,
-    Guid? FromVersionId = null);
+    Guid? FromVersionId = null,
+    int MinInstances = FunctionAggregate.DefaultMinInstances,
+    int MaxInstances = FunctionAggregate.DefaultMaxInstances);

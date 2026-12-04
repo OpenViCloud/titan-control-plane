@@ -74,6 +74,23 @@ public class FunctionServiceTests : IDisposable
         return version;
     }
 
+    // A version that keeps minInstances running, its image in the registry.
+    private FunctionVersion VersionKeeping(Function function, int minInstances, int maxInstances = Function.DefaultMaxInstances)
+    {
+        FunctionVersion version = function.AddVersion(TestFunctions.Spec(function, runtimeId: _python.Id, runtimeName: _python.Name,
+            runtimeImage: _python.Image, digest: _registry.NextDigest, minInstances: minInstances, maxInstances: maxInstances));
+        _registry.Images.Add(version.ImageDigest);
+        return version;
+    }
+
+    // Another function of the tenant, running a version that keeps minInstances.
+    private Function RunningKeeping(int minInstances)
+    {
+        Function function = Seed();
+        function.Running(VersionKeeping(function, minInstances));
+        return function;
+    }
+
     private readonly List<string> _workDirs = [];
 
     public void Dispose()
@@ -820,7 +837,144 @@ public class FunctionServiceTests : IDisposable
         _commands.Verify(q => q.EnqueueFunctionDeployAsync(function, version, function.Operation.PendingId!.Value,
             It.IsAny<CancellationToken>()), Times.Once);
         Assert.Equal(1, _repo.Saves);
-        Assert.Equal([function.Id], _repo.Locked);
+        Assert.Equal([_tenantId], _repo.LockedTenants);
+    }
+
+    // The instances a tenant keeps running (titan-ops features/ovc-function/design.md#function-limits): the sum is
+    // checked with every function of the tenant locked, so two deploys take turns.
+    [Fact]
+    public async Task Deploy_WhoseMinBringsTheTenantsTotalToTheCeiling_IsSent()
+    {
+        RunningKeeping(4);
+        RunningKeeping(3);
+        Function function = Seed();
+        FunctionVersion version = VersionKeeping(function, 3);
+
+        await Deploy().HandleAsync(new DeployFunctionCommand(function.Id, version.Id));
+
+        Assert.Equal(FunctionStatus.Deploying, function.Status);
+        VerifyDeploys(Times.Once());
+    }
+
+    [Fact]
+    public async Task Deploy_WhoseMinTakesTheTenantsTotalOverTheCeiling_Is422_AndSendsNothing()
+    {
+        RunningKeeping(4);
+        RunningKeeping(3);
+        Function function = Seed();
+        FunctionVersion version = VersionKeeping(function, 4);
+
+        var e = await Assert.ThrowsAsync<BusinessException>(() => Deploy().HandleAsync(new DeployFunctionCommand(function.Id, version.Id)));
+
+        Assert.Equal("FUNCTION_INSTANCE_QUOTA_EXCEEDED", e.Code);
+        Assert.Equal(FunctionStatus.Inactive, function.Status);
+        VerifyDeploys(Times.Never());
+        Assert.Equal(0, _repo.Saves);
+    }
+
+    [Fact]
+    public async Task Deploy_OfAFunctionsOwnNewVersion_ReplacesItsRunningMin_NotAddsToIt()
+    {
+        Function function = Seed();
+        function.Running(VersionKeeping(function, 9));
+        RunningKeeping(1);
+        FunctionVersion next = VersionKeeping(function, 9);
+
+        await Deploy().HandleAsync(new DeployFunctionCommand(function.Id, next.Id));
+
+        VerifyDeploys(Times.Once());
+    }
+
+    [Fact]
+    public async Task Deploy_CountsTheVersionAnotherFunctionIsDeploying_NotTheOneItRuns()
+    {
+        Function deploying = Seed();
+        deploying.Running(VersionKeeping(deploying, 1));
+        deploying.Deploy(VersionKeeping(deploying, 8).Id);
+        Function function = Seed();
+        FunctionVersion version = VersionKeeping(function, 3);
+
+        var e = await Assert.ThrowsAsync<BusinessException>(() => Deploy().HandleAsync(new DeployFunctionCommand(function.Id, version.Id)));
+
+        Assert.Equal("FUNCTION_INSTANCE_QUOTA_EXCEEDED", e.Code);
+    }
+
+    [Fact]
+    public async Task Deploy_OfAVersionKeepingNothing_IsNeverRefusedForTheTotal()
+    {
+        RunningKeeping(9);
+        RunningKeeping(9);
+        Function function = Seed();
+        FunctionVersion version = VersionKeeping(function, 0);
+
+        await Deploy().HandleAsync(new DeployFunctionCommand(function.Id, version.Id));
+
+        VerifyDeploys(Times.Once());
+    }
+
+    [Fact]
+    public async Task Deploy_DoesNotCountADeletedFunction_NorAnotherTenants()
+    {
+        Function deleted = RunningKeeping(9);
+        deleted.DeleteSucceeded(deleted.Delete()!.OperationId);
+        Function otherTenants = TestFunctions.AFunction();
+        _repo.Rows.Add(otherTenants);
+        otherTenants.Running(otherTenants.AddVersion(TestFunctions.Spec(otherTenants, minInstances: 9)));
+        Function function = Seed();
+        FunctionVersion version = VersionKeeping(function, 9);
+
+        await Deploy().HandleAsync(new DeployFunctionCommand(function.Id, version.Id));
+
+        VerifyDeploys(Times.Once());
+    }
+
+    // Its Service, and so its instances, stay until the delete is done.
+    [Fact]
+    public async Task Deploy_StillCountsAFunctionBeingDeleted()
+    {
+        Function deleting = RunningKeeping(9);
+        deleting.Delete();
+        Function function = Seed();
+        FunctionVersion version = VersionKeeping(function, 2);
+
+        var e = await Assert.ThrowsAsync<BusinessException>(() => Deploy().HandleAsync(new DeployFunctionCommand(function.Id, version.Id)));
+
+        Assert.Equal("FUNCTION_INSTANCE_QUOTA_EXCEEDED", e.Code);
+    }
+
+    [Fact]
+    public async Task Deploy_OfADeletedFunction_StaysInvalidStatus_NotNotFound()
+    {
+        Function function = Seed();
+        FunctionVersion version = VersionOn(function);
+        function.Delete();
+
+        var e = await Assert.ThrowsAsync<BusinessException>(() => Deploy().HandleAsync(new DeployFunctionCommand(function.Id, version.Id)));
+
+        Assert.Equal("INVALID_STATUS", e.Code);
+    }
+
+    [Fact]
+    public async Task Upload_CarriesTheMinAndMaxInstances_ToTheVersion_AndTheDefaultsAreZeroAndTen()
+    {
+        Function function = Seed();
+
+        await Upload().HandleAsync(UploadOf(function) with { MinInstances = 2, MaxInstances = 7 });
+        await Upload().HandleAsync(UploadOf(function));
+
+        Assert.Equal([(2, 7), (0, 10)], function.Versions.OrderBy(v => v.Number).Select(v => (v.MinInstances, v.MaxInstances)));
+    }
+
+    [Fact]
+    public async Task Versions_CarryTheirMinAndMaxInstances()
+    {
+        Function function = Seed();
+        VersionKeeping(function, 2, 7);
+
+        List<FunctionVersionQueryResult> rows = await new ListFunctionVersionsQueryHandler(_repo, _currentUser.Object)
+            .HandleAsync(new ListFunctionVersionsQuery(function.Id));
+
+        Assert.Equal((2, 7), (Assert.Single(rows).MinInstances, rows[0].MaxInstances));
     }
 
     [Fact]

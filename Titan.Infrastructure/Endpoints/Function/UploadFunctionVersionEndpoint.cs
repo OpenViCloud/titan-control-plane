@@ -50,21 +50,7 @@ public class UploadFunctionVersionEndpoint(UploadFunctionVersionCommandHandler h
         {
             string zipPath = Path.Combine(workDir, "code.zip");
             UploadFunctionVersionConfig config = await ReadFormAsync(HttpContext.Request, zipPath, ct);
-            var result = await handler.HandleAsync(new UploadFunctionVersionCommand(
-                functionId,
-                config.Runtime,
-                config.Handler,
-                config.MemoryMiB ?? FunctionAggregate.DefaultMemoryMiB,
-                config.TimeoutSeconds ?? FunctionAggregate.DefaultTimeoutSeconds,
-                config.FromVersionId == null ? zipPath : null,
-                workDir,
-                (config.Env ?? []).ToDictionary(p => p.Key, p => p.Value!, StringComparer.Ordinal),
-                (config.Secrets ?? []).ToDictionary(
-                    p => p.Key,
-                    p => new UploadFunctionSecretRef(p.Value!.Secret!, UploadFunctionVersionSecretConfig.VersionOf(p.Value.Version).Number),
-                    StringComparer.Ordinal),
-                config.Schedule,
-                config.FromVersionId), ct);
+            var result = await handler.HandleAsync(CommandOf(functionId, config, zipPath, workDir), ct);
             await SendAsync(result, 201, ct);
         }
         finally
@@ -72,6 +58,27 @@ public class UploadFunctionVersionEndpoint(UploadFunctionVersionCommandHandler h
             DeleteQuietly(workDir);
         }
     }
+
+    /// The command a config makes: what the config leaves out is the default of Function, and the zip is the code unless
+    /// the config names a version to take it from.
+    internal static UploadFunctionVersionCommand CommandOf(Guid functionId, UploadFunctionVersionConfig config, string zipPath, string workDir) =>
+        new(
+            functionId,
+            config.Runtime,
+            config.Handler,
+            config.MemoryMiB ?? FunctionAggregate.DefaultMemoryMiB,
+            config.TimeoutSeconds ?? FunctionAggregate.DefaultTimeoutSeconds,
+            config.FromVersionId == null ? zipPath : null,
+            workDir,
+            (config.Env ?? []).ToDictionary(p => p.Key, p => p.Value!, StringComparer.Ordinal),
+            (config.Secrets ?? []).ToDictionary(
+                p => p.Key,
+                p => new UploadFunctionSecretRef(p.Value!.Secret!, UploadFunctionVersionSecretConfig.VersionOf(p.Value.Version).Number),
+                StringComparer.Ordinal),
+            config.Schedule,
+            config.FromVersionId,
+            config.MinInstances ?? FunctionAggregate.DefaultMinInstances,
+            config.MaxInstances ?? FunctionAggregate.DefaultMaxInstances);
 
     /// Reads the two parts, the zip into zipPath. A config missing, a part given twice, a config that is not valid JSON
     /// of the right shape, and a form that gives the code twice over (the zip and fromVersionId) or not at all are a 400;
@@ -201,8 +208,8 @@ public class UploadFunctionVersionEndpoint(UploadFunctionVersionCommandHandler h
     }
 }
 
-// The config part of the form (titan-ops features/ovc-function/design.md#function-limits). Memory and timeout absent ⇒
-// the defaults of Function; handler absent for Go. Env, secrets and schedule absent ⇒ none
+// The config part of the form (titan-ops features/ovc-function/design.md#function-limits). Memory, timeout, the
+// instances kept running and the ceiling absent ⇒ the defaults of Function; handler absent for Go. Env, secrets and schedule absent ⇒ none
 // (titan-ops features/ovc-function/design.md#function-config). FromVersionId in place of the zip: the code of that kept
 // version, with its runtime and handler unless the config names others.
 public record UploadFunctionVersionConfig(
@@ -213,7 +220,9 @@ public record UploadFunctionVersionConfig(
     Dictionary<string, string?>? Env = null,
     Dictionary<string, UploadFunctionVersionSecretConfig?>? Secrets = null,
     string? Schedule = null,
-    Guid? FromVersionId = null);
+    Guid? FromVersionId = null,
+    int? MinInstances = null,
+    int? MaxInstances = null);
 
 // One secret of the config part: the tenant's secret by name, and "latest" or a version number.
 public record UploadFunctionVersionSecretConfig(string? Secret, JsonElement? Version)

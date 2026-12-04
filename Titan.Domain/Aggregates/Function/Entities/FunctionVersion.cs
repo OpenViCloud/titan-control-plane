@@ -22,6 +22,10 @@ public class FunctionVersion : IEntity
     public string? Handler { get; private set; }
     public int MemoryMiB { get; private set; }
     public int TimeoutSeconds { get; private set; }
+    /// The instances kept running with no call, and the ceiling the function grows to: zero and ten when the upload
+    /// named none (titan-ops features/ovc-function/design.md#function-limits).
+    public int MinInstances { get; private set; }
+    public int MaxInstances { get; private set; }
     /// "functions/<tenantId>/<functionId>/<versionId>.zip" in the function bucket, the source of truth for the code
     /// (titan-ops features/ovc-function/design.md#code-storage).
     public string CodeKey { get; private set; } = default!;
@@ -62,6 +66,8 @@ public class FunctionVersion : IEntity
         Handler = spec.Handler,
         MemoryMiB = spec.MemoryMiB,
         TimeoutSeconds = spec.TimeoutSeconds,
+        MinInstances = spec.MinInstances,
+        MaxInstances = spec.MaxInstances,
         CodeKey = spec.CodeKey,
         CodeSha256 = spec.CodeSha256,
         CodeBytes = spec.CodeBytes,

@@ -19,7 +19,14 @@ public partial class Function : IAggregateRoot
     /// The newest versions kept, plus the running and the deploying one when older
     /// (titan-ops features/ovc-function/design.md#function-versions).
     public const int KeptVersions = 5;
+    /// The ceiling of a version's own: its maxInstances is 1 to this, ten when it names none.
     public const int MaxInstances = 10;
+    public const int DefaultMaxInstances = MaxInstances;
+    /// A version keeps no instance running unless it says so.
+    public const int DefaultMinInstances = 0;
+    /// The most instances a tenant's functions keep running together: half the namespace's pods, so that when a deploy
+    /// makes a new revision beside the one still serving, both fit (titan-ops features/ovc-function/design.md#function-limits).
+    public const int MaxTotalMinInstances = MaxInstancesPerTenant / 2;
     /// Knative's containerConcurrency: one call at a time per instance.
     public const int ConcurrencyPerInstance = 1;
     public const int MaxInstancesPerTenant = 20;

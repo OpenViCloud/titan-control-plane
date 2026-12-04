@@ -3,6 +3,7 @@ using Titan.Application.Commands.Compute.Function.Contracts;
 using Titan.Application.Exceptions;
 using Titan.Application.Services.Compute;
 using Titan.Application.Services.Compute.FunctionSecret;
+using Titan.Application.Services.Platform.Tenant;
 using Titan.Domain.Aggregates.Function;
 using Titan.Domain.Exceptions;
 using Titan.Domain.Repositories;
@@ -24,9 +25,13 @@ public class DeployFunctionCommandHandler(
     public async Task HandleAsync(DeployFunctionCommand command, CancellationToken ct = default)
     {
         Guid tenantId = currentUser.RequireTenantId();
-        // Locked, so two deploys take turns and the second sees the first waiting
-        // (titan-ops architecture/resource-lifecycle.md#one-key-per-request).
-        FunctionAggregate function = await ComputeOwnership.RequireFunctionForUpdateAsync(repo, tenantId, command.FunctionId, ct);
+        // Every function of the tenant locked, in id order, so two deploys take turns and the second sees the first waiting
+        // (titan-ops architecture/resource-lifecycle.md#one-key-per-request), and the instances the tenant keeps running
+        // are read under the same lock. A function already deleted is not in the list: the single row is locked, and the
+        // aggregate refuses the deploy.
+        List<FunctionAggregate> tenantFunctions = await repo.LockByTenantAsync(tenantId, ct);
+        FunctionAggregate function = tenantFunctions.FirstOrDefault(f => f.Id == command.FunctionId)
+            ?? await ComputeOwnership.RequireFunctionForUpdateAsync(repo, tenantId, command.FunctionId, ct);
         FunctionVersion version = function.GetVersion(command.VersionId);
 
         // The aggregate refuses a repeat, so the handler recognises it first
@@ -64,6 +69,14 @@ public class DeployFunctionCommandHandler(
         // Every secret version the version pins must still be there: the worker reads their values during the deploy
         // (titan-ops features/ovc-function/design.md#function-secrets). Nothing is sent otherwise.
         await FunctionSecretRefs.RequireKeptAsync(secrets, function.TenantId, version.SecretRefs, ct);
+
+        // The new revision stands beside the one that serves until it is Ready, so the instances kept running are capped at
+        // half the namespace's pods (titan-ops features/ovc-function/design.md#function-limits). A version that keeps none
+        // adds none.
+        if (version.MinInstances > 0)
+        {
+            TenantQuotaGate.EnsureFunctionMinInstancesRoom(FunctionAggregate.TotalMinInstancesWith(tenantFunctions, function, version));
+        }
 
         Guid requestId = function.Deploy(version.Id);
         await commands.EnqueueFunctionDeployAsync(function, version, requestId, ct);

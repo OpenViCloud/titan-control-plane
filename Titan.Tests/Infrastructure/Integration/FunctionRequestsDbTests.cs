@@ -219,4 +219,75 @@ public class FunctionRequestsDbTests(PostgresFixture pg)
         Assert.Equal("function", lane);
         Assert.False((await new FunctionRepository(read).FindByIdAsync(deleted.Id))!.Suspended);
     }
+
+    // The instances a version keeps running and its ceiling, through the real schema: they come back as stored, and a
+    // row that predates them (a column added with its default) reads zero and ten, which is what the worker applied before.
+    [Fact]
+    public async Task AVersionsMinAndMaxInstances_RoundTrip_AndTheColumnsDefaultToZeroAndTen()
+    {
+        Function function = TestFunctions.AFunction(_tenant, name: $"fn-{Guid.NewGuid():N}"[..12]);
+        function.AddVersion(TestFunctions.Spec(function, minInstances: 3, maxInstances: 7));
+        await using (TitanDbContext db = pg.NewDbContext())
+        {
+            db.Functions.Add(function);
+            await db.SaveChangesAsync();
+        }
+
+        await using TitanDbContext read = pg.NewDbContext();
+        FunctionVersion stored = Assert.Single((await new FunctionRepository(read).FindByIdAsync(function.Id))!.Versions);
+        Assert.Equal((3, 7), (stored.MinInstances, stored.MaxInstances));
+        List<string> defaults = await read.Database.SqlQuery<string>(
+            $"SELECT column_name || '=' || column_default AS \"Value\" FROM information_schema.columns WHERE table_schema = 'core' AND table_name = 'function_versions' AND column_name IN ('min_instances', 'max_instances') ORDER BY column_name")
+            .ToListAsync();
+        Assert.Equal(["max_instances=10", "min_instances=0"], defaults);
+    }
+
+    // The deploy handler's critical section on the real repository: every function of the tenant locked in id order, the
+    // total read from them, and the deploy made before the lock is released. The gates before it (runtime, image, secrets)
+    // reach out of the database and are covered at the handler (FunctionServiceTests).
+    private async Task<bool> GateAndDeployAsync(Guid functionId, Guid versionId)
+    {
+        await using TitanDbContext db = pg.NewDbContext();
+        var repo = new FunctionRepository(db);
+        List<Function> tenantFunctions = await repo.LockByTenantAsync(_tenant);
+        Function function = tenantFunctions.Single(f => f.Id == functionId);
+        FunctionVersion version = function.GetVersion(versionId);
+        if (Function.TotalMinInstancesWith(tenantFunctions, function, version) > Function.MaxTotalMinInstances)
+        {
+            return false;
+        }
+        function.Deploy(version.Id);
+        await db.SaveChangesAsync();
+        return true;
+    }
+
+    // Two deploys at once whose mins together pass the ceiling: the lock makes them take turns, so the second reads the
+    // first as deploying and is turned away; without it both read nothing and both go through
+    // (titan-ops features/ovc-function/design.md#function-limits).
+    [Fact]
+    public async Task TwoDeploys_AtOnce_OfFunctionsWhoseMinsTogetherPassTheCeiling_LetOneThrough()
+    {
+        var versions = new List<(Function Function, FunctionVersion Version)>();
+        for (int i = 0; i < 2; i++)
+        {
+            Function function = TestFunctions.AFunction(_tenant, name: $"fn-{Guid.NewGuid():N}"[..12]);
+            FunctionVersion version = function.AddVersion(TestFunctions.Spec(function, minInstances: 6));
+            await using TitanDbContext db = pg.NewDbContext();
+            db.Functions.Add(function);
+            await db.SaveChangesAsync();
+            versions.Add((function, version));
+        }
+
+        bool[] results = await Task.WhenAll(versions.Select(v => GateAndDeployAsync(v.Function.Id, v.Version.Id)));
+
+        Assert.Equal([false, true], results.Order());
+        await using TitanDbContext read = pg.NewDbContext();
+        var repo = new FunctionRepository(read);
+        int deploying = 0;
+        foreach ((Function function, _) in versions)
+        {
+            deploying += (await repo.FindByIdAsync(function.Id))!.Status == FunctionStatus.Deploying ? 1 : 0;
+        }
+        Assert.Equal(1, deploying);
+    }
 }
