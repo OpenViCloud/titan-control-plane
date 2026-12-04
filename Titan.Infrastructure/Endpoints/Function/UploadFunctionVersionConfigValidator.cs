@@ -34,6 +34,17 @@ public class UploadFunctionVersionConfigValidator : Validator<UploadFunctionVers
             .Must(FunctionAggregate.IsATimeout)
             .WithMessage($"'timeoutSeconds' is {FunctionAggregate.MinTimeoutSeconds} to {FunctionAggregate.MaxTimeoutSeconds}.")
             .When(x => x.TimeoutSeconds != null);
+        // The pair as it will be stored: an absent one is the default, so a lone 'minInstances' of 10 is refused too.
+        RuleFor(x => x).Custom((config, context) =>
+        {
+            int max = config.MaxInstances ?? FunctionAggregate.DefaultMaxInstances;
+            int min = config.MinInstances ?? FunctionAggregate.DefaultMinInstances;
+            if (!FunctionAggregate.IsAMaxInstances(max) || !FunctionAggregate.IsAMinInstances(min, max))
+            {
+                context.AddFailure("instances",
+                    $"'minInstances' is 0 up to below 'maxInstances', and 'maxInstances' is 1 to {FunctionAggregate.MaxInstances}.");
+            }
+        });
         RuleFor(x => x.Schedule!)
             .Must(FunctionAggregate.IsASchedule)
             .WithMessage("'schedule' is five cron fields in UTC (minute hour day-of-month month day-of-week), each `*` or numbers, ranges and steps; no names or macros.")

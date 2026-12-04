@@ -58,6 +58,18 @@ public static class TenantQuotaGate
         }
     }
 
+    /// The instances the tenant's functions keep running together are capped by one number for every tenant, as the function
+    /// cap: total is what they would keep after the deploy (Function.TotalMinInstancesWith)
+    /// (titan-ops features/ovc-function/design.md#function-limits).
+    public static void EnsureFunctionMinInstancesRoom(int totalMinInstances)
+    {
+        if (totalMinInstances > FunctionAggregate.MaxTotalMinInstances)
+        {
+            throw new BusinessException("FUNCTION_INSTANCE_QUOTA_EXCEEDED",
+                $"The tenant's functions would keep {totalMinInstances} instances running; the most is {FunctionAggregate.MaxTotalMinInstances}.");
+        }
+    }
+
     /// The function secret cap is one number for every tenant, as the function cap
     /// (titan-ops features/ovc-function/design.md#function-secrets).
     public static void EnsureFunctionSecretRoom(int secretCount)

@@ -128,6 +128,22 @@ public class FunctionUploadHostTests(FunctionUploadHostTests.FunctionHostFactory
         Assert.Equal("VALIDATION_ERROR", await CodeOfAsync(response));
     }
 
+    // The instances a version keeps running are below its ceiling (titan-ops features/ovc-function/design.md#function-limits).
+    [Theory]
+    [InlineData("""{"runtime":"python3.15","handler":"main.handler","minInstances":5,"maxInstances":5}""")]
+    [InlineData("""{"runtime":"python3.15","handler":"main.handler","maxInstances":11}""")]
+    [InlineData("""{"runtime":"python3.15","handler":"main.handler","minInstances":10}""")]
+    public async Task AMinNotBelowTheMax_OrAMaxOutOfRange_Is400_AndNoVersion(string config)
+    {
+        (HttpClient client, Function function) = await ClientWithAFunctionAsync();
+
+        HttpResponseMessage response = await client.SendAsync(Upload(function.Id, "not read"u8.ToArray(), config));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("VALIDATION_ERROR", await CodeOfAsync(response));
+        Assert.Equal(0, await VersionRowsAsync(function.Id));
+    }
+
     private static HttpRequestMessage UploadFrom(Guid functionId, string config)
     {
         var form = new MultipartFormDataContent { { new StringContent(config, System.Text.Encoding.UTF8, "application/json"), "config" } };
@@ -179,7 +195,7 @@ public class FunctionUploadHostTests(FunctionUploadHostTests.FunctionHostFactory
         Assert.Equal(["config"], form.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Order().ToArray());
         Assert.True(operation.GetProperty("requestBody").GetProperty("required").GetBoolean());
         JsonElement config = spec.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("UploadFunctionVersionConfig").GetProperty("properties");
-        Assert.Equal(["env", "fromVersionId", "handler", "memoryMiB", "runtime", "schedule", "secrets", "timeoutSeconds"],
+        Assert.Equal(["env", "fromVersionId", "handler", "maxInstances", "memoryMiB", "minInstances", "runtime", "schedule", "secrets", "timeoutSeconds"],
             config.EnumerateObject().Select(p => p.Name).Order().ToArray());
     }
 

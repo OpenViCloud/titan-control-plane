@@ -1035,6 +1035,18 @@ public class ProviderCommandQueueTests
         Assert.All(_repo.Rows, r => Assert.Equal(function.Id, r.ResourceId));
     }
 
+    [Fact]
+    public async Task FunctionDeploy_CarriesTheMinAndMaxInstances_OfTheVersion()
+    {
+        Function function = TestFunctions.AFunction(clusterId: "fn-dev");
+        FunctionVersion version = function.AddVersion(TestFunctions.Spec(function, minInstances: 3, maxInstances: 7));
+
+        await Queue().EnqueueFunctionDeployAsync(function, version, Guid.NewGuid());
+
+        using JsonDocument payload = JsonDocument.Parse(Assert.Single(_repo.Rows).Payload);
+        Assert.Equal((3, 7), (payload.RootElement.GetProperty("minInstances").GetInt32(), payload.RootElement.GetProperty("maxInstances").GetInt32()));
+    }
+
     // Every value the worker applies (titan-ops features/ovc-function/design.md#function-limits): the version's image,
     // handler and size, CPU in proportion to memory, and the tenant namespace's quota and limits.
     [Fact]
@@ -1056,6 +1068,7 @@ public class ProviderCommandQueueTests
         Assert.Equal(256, root.GetProperty("memoryMiB").GetInt32());
         Assert.Equal("250m", root.GetProperty("cpu").GetString());
         Assert.Equal(30, root.GetProperty("timeoutSeconds").GetInt32());
+        Assert.Equal(0, root.GetProperty("minInstances").GetInt32());
         Assert.Equal(10, root.GetProperty("maxInstances").GetInt32());
         Assert.Equal(1, root.GetProperty("concurrency").GetInt32());
         JsonElement quota = root.GetProperty("tenantQuota");
@@ -1537,7 +1550,7 @@ public class ProviderCommandQueueTests
         // OpenViCloud/titan-function-worker:resource/runtime/sync.go syncPayload.
         { ProviderCommandKinds.FunctionRuntimeSync, ["image", "name", "requestId", "runtimeId"] },
         // OpenViCloud/titan-function-worker:resource/function/deploy.go and delete.go.
-        { ProviderCommandKinds.FunctionDeploy, ["concurrency", "containerLimits", "cpu", "env", "functionId", "handler", "image", "key", "maxInstances", "memoryMiB", "requestId", "schedule", "secrets", "tenantId", "tenantQuota", "timeoutSeconds", "versionId"] },
+        { ProviderCommandKinds.FunctionDeploy, ["concurrency", "containerLimits", "cpu", "env", "functionId", "handler", "image", "key", "maxInstances", "memoryMiB", "minInstances", "requestId", "schedule", "secrets", "tenantId", "tenantQuota", "timeoutSeconds", "versionId"] },
         { ProviderCommandKinds.FunctionDelete, ["functionId", "requestId", "tenantId"] },
         // OpenViCloud/titan-function-worker:resource/function/suspend.go suspensionPayload.
         { ProviderCommandKinds.FunctionSuspend, ["functionId", "requestId", "tenantId"] },

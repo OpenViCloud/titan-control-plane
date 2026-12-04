@@ -480,9 +480,17 @@ namespace Titan.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("image_digest");
 
+                    b.Property<int>("MaxInstances")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_instances");
+
                     b.Property<int>("MemoryMiB")
                         .HasColumnType("integer")
                         .HasColumnName("memory_mib");
+
+                    b.Property<int>("MinInstances")
+                        .HasColumnType("integer")
+                        .HasColumnName("min_instances");
 
                     b.Property<int>("Number")
                         .HasColumnType("integer")

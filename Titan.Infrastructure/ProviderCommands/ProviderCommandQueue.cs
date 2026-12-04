@@ -338,7 +338,8 @@ public class ProviderCommandQueue(IProviderCommandRepository repository, TimePro
                 memoryMiB = version.MemoryMiB,
                 cpu = Millicores(version.CpuMillicores),
                 timeoutSeconds = version.TimeoutSeconds,
-                maxInstances = FunctionAggregate.MaxInstances,
+                minInstances = version.MinInstances,
+                maxInstances = version.MaxInstances,
                 concurrency = FunctionAggregate.ConcurrencyPerInstance,
                 tenantQuota = new
                 {

@@ -13,7 +13,8 @@ public interface IFunctionRepository
     /// Not Deleted, newest first.
     Task<List<Function>> ListByTenantAsync(Guid tenantId, CancellationToken ct = default);
     /// Every function of the tenant not Deleted, tracked, their rows locked until this context's next save commits: a
-    /// tenant's suspension and a report of one of its functions take turns.
+    /// tenant's suspension, a deploy (which reads the instances the tenant keeps running) and a report of one of its
+    /// functions take turns.
     Task<List<Function>> LockByTenantAsync(Guid tenantId, CancellationToken ct = default);
     /// Function.MaxPerTenant: every function not Deleted (Function.OccupiesQuota).
     Task<int> CountActiveByTenantAsync(Guid tenantId, CancellationToken ct = default);
