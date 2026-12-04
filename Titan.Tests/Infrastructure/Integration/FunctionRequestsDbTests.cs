@@ -220,8 +220,8 @@ public class FunctionRequestsDbTests(PostgresFixture pg)
         Assert.False((await new FunctionRepository(read).FindByIdAsync(deleted.Id))!.Suspended);
     }
 
-    // The instances a version keeps running and its ceiling, through the real schema: they come back as stored, and a
-    // row that predates them (a column added with its default) reads zero and ten, which is what the worker applied before.
+    // The instances a version keeps running and its ceiling, through the real schema: they come back as stored, and the
+    // columns default to zero and ten, what the worker applied before them (a row that predates them takes the default).
     [Fact]
     public async Task AVersionsMinAndMaxInstances_RoundTrip_AndTheColumnsDefaultToZeroAndTen()
     {
@@ -242,9 +242,10 @@ public class FunctionRequestsDbTests(PostgresFixture pg)
         Assert.Equal(["max_instances=10", "min_instances=0"], defaults);
     }
 
-    // The deploy handler's critical section on the real repository: every function of the tenant locked in id order, the
-    // total read from them, and the deploy made before the lock is released. The gates before it (runtime, image, secrets)
-    // reach out of the database and are covered at the handler (FunctionServiceTests).
+    // A copy of the deploy handler's critical section run on the real repository (the handler's gates before it reach
+    // out of the database, and a test double is not allowed here): every function of the tenant locked in id order,
+    // the total read from them, and the deploy made before the lock is released. That the handler takes this lock is
+    // asserted at the handler (FunctionServiceTests).
     private async Task<bool> GateAndDeployAsync(Guid functionId, Guid versionId)
     {
         await using TitanDbContext db = pg.NewDbContext();
@@ -262,8 +263,7 @@ public class FunctionRequestsDbTests(PostgresFixture pg)
     }
 
     // Two deploys at once whose mins together pass the ceiling: the lock makes them take turns, so the second reads the
-    // first as deploying and is turned away; without it both read nothing and both go through
-    // (titan-ops features/ovc-function/design.md#function-limits).
+    // first as deploying and is turned away (titan-ops features/ovc-function/design.md#function-limits).
     [Fact]
     public async Task TwoDeploys_AtOnce_OfFunctionsWhoseMinsTogetherPassTheCeiling_LetOneThrough()
     {

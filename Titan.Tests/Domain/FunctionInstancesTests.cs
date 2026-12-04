@@ -28,12 +28,11 @@ public class FunctionInstancesTests
         Assert.Equal(expected, FunctionAggregate.IsAMinInstances(min, max));
 
     [Fact]
-    public void TheDefaults_AreNoneKeptAndTheCeilingOfTen_AndTheTotalCeilingIsHalfTheTenantsInstances()
+    public void TheDefaults_AreNoneKeptAndTheCeilingOfTen_AndTheTotalCeilingIsTen()
     {
         Assert.Equal(0, FunctionAggregate.DefaultMinInstances);
         Assert.Equal(10, FunctionAggregate.DefaultMaxInstances);
         Assert.Equal(10, FunctionAggregate.MaxTotalMinInstances);
-        Assert.Equal(FunctionAggregate.MaxInstancesPerTenant / 2, FunctionAggregate.MaxTotalMinInstances);
     }
 
     [Fact]
@@ -76,6 +75,15 @@ public class FunctionInstancesTests
         FunctionVersion version = target.AddVersion(TestFunctions.Spec(target, minInstances: 2));
 
         Assert.Equal(7, FunctionAggregate.TotalMinInstancesWith([deploying, target], target, version));
+    }
+
+    [Fact]
+    public void ADeletedFunction_HoldsNone_ThoughItKeepsItsRunningVersion()
+    {
+        FunctionAggregate function = Running(5);
+        function.DeleteSucceeded(function.Delete()!.OperationId);
+
+        Assert.Equal(0, function.MinInstancesHeld);
     }
 
     [Fact]

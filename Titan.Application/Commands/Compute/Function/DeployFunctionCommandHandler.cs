@@ -72,7 +72,7 @@ public class DeployFunctionCommandHandler(
 
         // The new revision stands beside the one that serves until it is Ready, so the instances kept running are capped at
         // half the namespace's pods (titan-ops features/ovc-function/design.md#function-limits). A version that keeps none
-        // adds none.
+        // is not checked.
         if (version.MinInstances > 0)
         {
             TenantQuotaGate.EnsureFunctionMinInstancesRoom(FunctionAggregate.TotalMinInstancesWith(tenantFunctions, function, version));

@@ -9,11 +9,16 @@ public partial class Function
     public static bool IsAMinInstances(int minInstances, int maxInstances) => minInstances >= 0 && minInstances < maxInstances;
 
     /// The instances this function keeps running: those of the version that runs, or of the one being deployed, which
-    /// is what the cluster holds once its deploy ends. None while no version runs or deploys.
+    /// is what the cluster holds once its deploy succeeds. None while no version runs or deploys, and none once the
+    /// function is Deleted (it keeps its running version's id).
     public int MinInstancesHeld
     {
         get
         {
+            if (IsDeleted)
+            {
+                return 0;
+            }
             Guid? versionId = DeployingVersionId ?? RunningVersionId;
             return versionId is Guid id ? _versions.First(v => v.Id == id).MinInstances : 0;
         }

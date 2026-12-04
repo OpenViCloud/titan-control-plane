@@ -132,7 +132,7 @@ public sealed class UploadFunctionVersionEndpointTests : IDisposable
     [InlineData("""{"runtime":"python3.15","timeoutSeconds":301}""")]
     [InlineData("""{"runtime":"python3.15","timeoutSeconds":14}""")]
     [InlineData("""{"runtime":"python3.15","handler":"../main"}""")]
-    [InlineData("""{"runtime":"python3.15","minInstances":5,"maxInstances":5}""")]  // the min is below the max
+    [InlineData("""{"runtime":"python3.15","minInstances":5,"maxInstances":5}""")]  // the min equals the max
     [InlineData("""{"runtime":"python3.15","minInstances":-1}""")]
     [InlineData("""{"runtime":"python3.15","maxInstances":11}""")]
     public async Task AConfigThatIsNotOne_Is400(string config)
@@ -188,7 +188,7 @@ public sealed class UploadFunctionVersionEndpointTests : IDisposable
         Assert.Contains(result.Errors, e => e.ErrorMessage == "'minInstances' is 0 up to below 'maxInstances', and 'maxInstances' is 1 to 10.");
     }
 
-    // The wiring from the config to the command (the untested `??` of the memory, the timeout and the instances).
+    // The wiring from the config to the command: what the config leaves out is the default of Function.
     [Fact]
     public void TheCommand_TakesWhatTheConfigNames_AndTheDefaultsOfFunctionForWhatItLeavesOut()
     {
