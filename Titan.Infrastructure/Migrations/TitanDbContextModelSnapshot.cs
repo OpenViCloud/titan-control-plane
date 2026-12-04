@@ -723,11 +723,6 @@ namespace Titan.Infrastructure.Migrations
                     b.HasData(
                         new
                         {
-                            MemoryMiB = 128,
-                            PricePerHour = 21m
-                        },
-                        new
-                        {
                             MemoryMiB = 256,
                             PricePerHour = 43m
                         },

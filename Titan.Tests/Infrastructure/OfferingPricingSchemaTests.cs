@@ -168,20 +168,20 @@ public class OfferingPricingSchemaTests
 
     // ── Prove the measurement can fail ─────────────────────────────────────
 
-    // The prices of the five function sizes (titan-ops features/catalog/design.md#function-sizes): the VM price is 85 d to the
+    // The prices of the four function sizes (titan-ops features/catalog/design.md#function-sizes): the VM price is 85 d to the
     // GiB-hour (the `s` tier, 170 d for 2 GiB), a function is billed twice that, 170 d, on the memory of its size, in whole
     // dong. Written here as constants on purpose, like the table above, and checked against the set of sizes the Domain
     // names so a size without a price (or one nothing offers) fails.
     [Fact]
-    public void SeededFunctionSizes_AreTheFiveSizes_AtTwiceTheVmPriceToTheGiBHour()
+    public void SeededFunctionSizes_AreTheFourSizes_AtTwiceTheVmPriceToTheGiBHour()
     {
-        (int MemoryMiB, decimal Price)[] approved = [(128, 21m), (256, 43m), (512, 85m), (1024, 170m), (2048, 340m)];
+        (int MemoryMiB, decimal Price)[] approved = [(256, 43m), (512, 85m), (1024, 170m), (2048, 340m)];
         using var db = NewContext();
         var seeded = db.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(FunctionSize))!
             .GetSeedData()
             .ToDictionary(row => (int)row["MemoryMiB"]!, row => ((Rate)row["PricePerHour"]!).PerUnit);
 
-        Assert.Equal(5, seeded.Count);
+        Assert.Equal(4, seeded.Count);
         Assert.Equal(approved.Select(a => a.MemoryMiB), Titan.Domain.Aggregates.Function.Function.MemorySizesMiB);
         Assert.Equal(Titan.Domain.Aggregates.Function.Function.MemorySizesMiB.OrderBy(m => m), seeded.Keys.OrderBy(m => m));
         foreach (var (memoryMiB, price) in approved)

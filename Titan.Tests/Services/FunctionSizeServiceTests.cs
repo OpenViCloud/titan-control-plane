@@ -21,12 +21,12 @@ public class FunctionSizeServiceTests
     [Fact]
     public async Task List_IsSmallestFirst_WithTheCpuThatGoesWithTheMemory_AndThePriceAnHour()
     {
-        var (_, repo, _) = Build(Size(2048, 187m), Size(128, 28m), Size(512, 60m));
+        var (_, repo, _) = Build(Size(2048, 187m), Size(256, 28m), Size(512, 60m));
 
         List<FunctionSizeQueryResult> list = await new ListFunctionSizesQueryHandler(repo).HandleAsync(new ListFunctionSizesQuery());
 
-        Assert.Equal(new[] { 128, 512, 2048 }, list.Select(s => s.MemoryMiB).ToArray());
-        Assert.Equal(new[] { 125, 500, 2000 }, list.Select(s => s.CpuMillicores).ToArray());
+        Assert.Equal(new[] { 256, 512, 2048 }, list.Select(s => s.MemoryMiB).ToArray());
+        Assert.Equal(new[] { 250, 500, 2000 }, list.Select(s => s.CpuMillicores).ToArray());
         Assert.Equal(new[] { 28m, 60m, 187m }, list.Select(s => s.PricePerHour).ToArray());
     }
 
@@ -48,12 +48,14 @@ public class FunctionSizeServiceTests
         Assert.Equal(1, repo.SaveCount);
     }
 
-    [Fact]
-    public async Task UpdatePrice_OfASizeThatDoesNotExist_IsNotFound_AndRecordsNothing()
+    [Theory]
+    [InlineData(384)]
+    [InlineData(128)]    // the size dropped from the catalog: its row is gone, so there is no price to change
+    public async Task UpdatePrice_OfASizeThatDoesNotExist_IsNotFound_AndRecordsNothing(int memoryMiB)
     {
         var (handler, repo, audit) = Build(Size(256, 39m));
 
-        var ex = await Assert.ThrowsAsync<NotFoundException>(() => handler.HandleAsync(new UpdateFunctionSizePriceCommand(384, 45m)));
+        var ex = await Assert.ThrowsAsync<NotFoundException>(() => handler.HandleAsync(new UpdateFunctionSizePriceCommand(memoryMiB, 45m)));
 
         Assert.Equal("FUNCTION_SIZE_NOT_FOUND", ex.Code);
         Assert.Empty(audit.Staged);

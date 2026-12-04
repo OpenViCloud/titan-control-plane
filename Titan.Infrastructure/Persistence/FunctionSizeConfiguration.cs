@@ -10,7 +10,7 @@ public class FunctionSizeConfiguration : IEntityTypeConfiguration<FunctionSize>
     public void Configure(EntityTypeBuilder<FunctionSize> builder)
     {
         builder.ToTable("function_sizes");
-        // The memory is the key: the five sizes are Function.MemorySizesMiB, and a version names its size by it.
+        // The memory is the key: the four sizes are Function.MemorySizesMiB, and a version names its size by it.
         builder.HasKey(s => s.MemoryMiB);
         builder.Property(s => s.MemoryMiB).HasColumnName("memory_mib").ValueGeneratedNever();
         // NOT NULL: a size without a price would bill its instances zero, silently
@@ -27,7 +27,6 @@ public class FunctionSizeConfiguration : IEntityTypeConfiguration<FunctionSize>
     private static void SeedSizes(EntityTypeBuilder<FunctionSize> builder)
     {
         builder.HasData(
-            Row(128, 21m),
             Row(256, 43m),
             Row(512, 85m),
             Row(1024, 170m),

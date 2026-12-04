@@ -23,23 +23,29 @@ public partial class Function : IAggregateRoot
     /// Knative's containerConcurrency: one call at a time per instance.
     public const int ConcurrencyPerInstance = 1;
     public const int MaxInstancesPerTenant = 20;
-    /// The five sizes a function takes (titan-ops features/ovc-function/design.md#function-billing): the memory a customer
-    /// picks, and the key of the price in core.function_sizes. The CPU goes with it, one vCPU to the GiB.
-    public static readonly IReadOnlyList<int> MemorySizesMiB = [128, 256, 512, 1024, 2048];
-    public const int MinMemoryMiB = 128;
+    /// The four sizes a function takes (titan-ops features/ovc-function/design.md#function-billing): the memory a customer
+    /// picks, and the key of the price in core.function_sizes. The CPU goes with it, one vCPU to the GiB. 128 MiB was a
+    /// size once: a version made at it keeps running and BilledSizeOf prices it as the smallest size left.
+    public static readonly IReadOnlyList<int> MemorySizesMiB = [256, 512, 1024, 2048];
+    public const int MinMemoryMiB = 256;
     public const int MaxMemoryMiB = 2048;
-    public const int DefaultMemoryMiB = 128;
+    /// The size a version is made at when the customer names none.
+    public const int DefaultMemoryMiB = 256;
+    /// The container beside the function in its pod (Knative's queue-proxy) holds no size of its own: the namespace's limit
+    /// range gives it this memory as both its reserve and its cap, and DefaultCpuMillicores as its CPU cap. Not a size a
+    /// customer picks, and not the default size.
+    public const int SidecarMemoryMiB = 128;
     public const int MinTimeoutSeconds = 15;
     public const int MaxTimeoutSeconds = 300;
     public const int DefaultTimeoutSeconds = 30;
 
     // The tenant namespace's ResourceQuota and LimitRange the deploy command carries. Memory: every instance at the
     // largest size, plus the container beside it in the pod, which the namespace's default sizes.
-    public const int TenantQuotaMemoryMiB = MaxInstancesPerTenant * (MaxMemoryMiB + DefaultMemoryMiB);
+    public const int TenantQuotaMemoryMiB = MaxInstancesPerTenant * (MaxMemoryMiB + SidecarMemoryMiB);
     public const int TenantQuotaPods = MaxInstancesPerTenant;
     public const int TenantQuotaServices = MaxPerTenant;
     public const int TenantQuotaCronJobs = MaxPerTenant;
-    public const int DefaultCpuMillicores = DefaultMemoryMiB * 1000 / 1024;  // = CpuMillicoresOf(DefaultMemoryMiB)
+    public const int DefaultCpuMillicores = SidecarMemoryMiB * 1000 / 1024;  // = CpuMillicoresOf(SidecarMemoryMiB)
     public const int MaxCpuMillicores = MaxMemoryMiB * 1000 / 1024;
 
     public Guid Id { get; private set; }
@@ -131,8 +137,8 @@ public partial class Function : IAggregateRoot
     public static bool IsAName(string? name) =>
         name != null && name.Length > 0 && name.Length <= NameMaxLength && NameShape.IsMatch(name);
 
-    /// One of the five sizes (titan-ops features/ovc-function/design.md#function-billing). A version made before the sizes
-    /// may hold another number (a step of 128): it keeps running, and BilledSizeOf prices it.
+    /// One of the four sizes (titan-ops features/ovc-function/design.md#function-billing). A version made before the sizes
+    /// or at the dropped 128 MiB may hold another number: it keeps running, and BilledSizeOf prices it.
     public static bool IsAMemorySize(int memoryMiB) => MemorySizesMiB.Contains(memoryMiB);
 
     /// 1 vCPU to the GiB, in millicores (titan-ops features/ovc-function/design.md#function-limits).
