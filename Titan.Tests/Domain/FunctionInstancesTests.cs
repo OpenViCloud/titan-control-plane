@@ -83,6 +83,7 @@ public class FunctionInstancesTests
         FunctionAggregate function = Running(5);
         function.DeleteSucceeded(function.Delete()!.OperationId);
 
+        Assert.NotNull(function.RunningVersionId);
         Assert.Equal(0, function.MinInstancesHeld);
     }
 
