@@ -5,16 +5,29 @@ using Titan.Application.Exceptions;
 
 namespace Titan.Infrastructure.Incus;
 
-// The Incus half of an SSH or console session. SSH (titan-ops features/vm/design.md#ssh-session): `nc -N 127.0.0.1 22`
-// run inside the guest by its agent, and the operation's four websockets; -N passes the customer's end of the stream on
-// to sshd, a plain nc keeps running after a failed login until sshd's login grace time runs out. Console
-// (titan-ops features/vm/design.md#vm-console): the instance's serial console and its two websockets.
+// The Incus half of an SSH or console session, both an exec run inside the guest by its agent. SSH
+// (titan-ops features/vm/design.md#ssh-session): `nc -N 127.0.0.1 22` and the operation's four websockets; -N passes the
+// customer's end of the stream on to sshd, a plain nc keeps running after a failed login until sshd's login grace time
+// runs out. Console (titan-ops features/vm/design.md#vm-console): a login shell on a pty, and its two websockets.
 public sealed class IncusShellConnector(ClusterOptions clusters, IncusClientFactory factory)
 {
     public static readonly IReadOnlyList<string> SshCommand = ["nc", "-N", "127.0.0.1", "22"];
 
-    // Opening is a request, its upgrades (four for an exec, two for a console) and, for a console, one read of its
-    // operation; a cluster that stalls one of them must not hold the customer, nor a session place, for as long as the
+    // The user cloud-init makes in the template's guest (titan-ops features/vm/design.md#ssh-key).
+    public const string ShellUser = "ubuntu";
+    public static readonly IReadOnlyList<string> ShellUserCheck = ["id", ShellUser];
+    public static readonly IReadOnlyList<string> ShellCommand = ["su", "-l", ShellUser];
+
+    // The window the shell starts with, until the browser sends its own.
+    private const int ShellColumns = 80;
+    private const int ShellRows = 24;
+    private const string ShellTerminal = "xterm-256color";
+
+    // How long the check for the shell's user may take; a guest too busy to answer by then is still starting.
+    public static readonly int ShellUserWaitSeconds = 10;
+
+    // Opening is a request, its upgrades (four for SSH, two for a console) and, for a console, the check for its user
+    // before; a cluster that stalls one of them must not hold the customer, nor a session place, for as long as the
     // connection stays up.
     public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(15);
 
@@ -41,9 +54,8 @@ public sealed class IncusShellConnector(ClusterOptions clusters, IncusClientFact
         }
     }
 
-    /// A VM's serial console (titan-ops features/vm/design.md#vm-console): the console operation, its "control" and "0"
-    /// websockets, then one read of the operation. A console Incus cannot attach fails the operation within milliseconds
-    /// and leaves both sockets open, so the operation, not the sockets, tells.
+    /// A VM's console (titan-ops features/vm/design.md#vm-console): a check that the guest runs its agent and has the
+    /// shell's user, then that user's login shell on a pty, and the exec's "control" and "0" websockets.
     public async Task<IncusConsoleSession> OpenConsoleAsync(string clusterId, string project, string instance, CancellationToken ct)
     {
         var cluster = clusters.ClusterOf(clusterId);
@@ -67,28 +79,18 @@ public sealed class IncusShellConnector(ClusterOptions clusters, IncusClientFact
         }
     }
 
-    // How long the read of a new console's operation waits for it to fail; a console that attached is still Running then.
-    public static readonly int ConsoleAttachWaitSeconds = 1;
-
     private static async Task<IncusConsoleSession> OpenConsoleAsync(IncusClient client, string project, string instance, CancellationToken ct)
     {
-        IncusExecOperation operation = await client.StartConsoleAsync(project, instance, ct);
+        await EnsureShellUserAsync(client, project, instance, ct);
+        IncusExecOperation operation = await client.StartTerminalExecAsync(
+            project, instance, ShellCommand, ShellColumns, ShellRows, ShellTerminal, ct);
         var sockets = new Dictionary<string, WebSocket>();
         try
         {
-            // Incus attaches the console once "0" is connected; control first, so it is connected before the console
-            // can end: at its end Incus closes only the sockets connected by then.
+            // control first: closing it is what ends the shell, so it is held before the shell can start.
             foreach (string fd in new[] { "control", "0" })
             {
                 sockets[fd] = await ConnectAsync(client, operation, fd, ct);
-            }
-            IncusOperationState state = await client.GetOperationStateAsync(operation.Id, ConsoleAttachWaitSeconds, ct);
-            bool attached = state.Status == "Running";
-            if (!attached)
-            {
-                // The error is Incus's own words for the operator's log; the customer gets the code only.
-                throw new BusinessException("VM_CONSOLE_UNAVAILABLE",
-                    $"Incus could not attach the console of {instance} (operation {operation.Id}, {state.Status}): {state.Error}");
             }
         }
         catch
@@ -100,6 +102,30 @@ public sealed class IncusShellConnector(ClusterOptions clusters, IncusClientFact
             throw;
         }
         return new IncusConsoleSession(client, operation.Id, sockets["0"], sockets["control"]);
+    }
+
+    // su on a pty with no such user only prints so, and Incus reports nothing wrong, so the guest is asked first. Measured
+    // on Incus 7.0.2: with no agent the operation fails with an error naming it, a user not made yet is exit 1, a busy
+    // guest has not answered when the wait ends.
+    private static async Task EnsureShellUserAsync(IncusClient client, string project, string instance, CancellationToken ct)
+    {
+        string operationId = await client.StartExecForExitCodeAsync(project, instance, ShellUserCheck, ct);
+        IncusOperationState check = await client.GetOperationStateAsync(operationId, ShellUserWaitSeconds, ct);
+        bool found = check.Status == "Success" && check.ExitCode == 0;
+        if (found)
+        {
+            return;
+        }
+        bool agentDown = check.Error.Contains("agent", StringComparison.OrdinalIgnoreCase);
+        bool unanswered = check.Status == "Running";
+        bool noUserYet = check.Status == "Success" && check.ExitCode != null;
+        if (agentDown || unanswered || noUserYet)
+        {
+            throw new BusinessException("VM_AGENT_NOT_READY", "The VM is still starting; try again in a minute.");
+        }
+        // The error is Incus's own words for the operator's log; the customer gets the code only.
+        throw new ServiceUnavailableException("CLUSTER_ERROR",
+            $"Incus could not check the shell user of {instance} (operation {operationId}, {check.Status}): {check.Error}");
     }
 
     private static async Task<IncusExecSession> OpenAsync(IncusClient client, string project, string instance, CancellationToken ct)

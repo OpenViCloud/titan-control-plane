@@ -16,7 +16,8 @@ public record IncusImage(string Fingerprint, string Type, string? Description, l
 /// A started exec: the operation id and the secret of each of its websockets ("0", "1", "2", "control").
 public record IncusExecOperation(string Id, IReadOnlyDictionary<string, string> Secrets);
 
-public record IncusOperationState(string Status, string Error);
+/// An operation as a wait on it answered: ExitCode is a finished exec's "return", null while it runs or when it never ran.
+public record IncusOperationState(string Status, string Error, int? ExitCode);
 
 public sealed class IncusClientFactory(ProviderClientIdentityStore identity)
 {
@@ -121,12 +122,10 @@ public sealed class IncusClient : IDisposable
     }
 
     /// POST /1.0/instances/{name}/exec, non-interactive and waiting for its websockets: the command starts once 0, 1
-    /// and 2 are connected; control is not waited for. "Instance is not running" is the VM's state; any other refusal is the cluster's
-    /// (titan-ops features/vm/design.md#ssh-session).
+    /// and 2 are connected; control is not waited for (titan-ops features/vm/design.md#ssh-session).
     public async Task<IncusExecOperation> StartExecAsync(
         string project, string instance, IReadOnlyList<string> command, CancellationToken ct)
     {
-        string path = $"1.0/instances/{Uri.EscapeDataString(instance)}/exec?project={Uri.EscapeDataString(project)}";
         var body = new Dictionary<string, object>
         {
             ["command"] = command,
@@ -134,6 +133,59 @@ public sealed class IncusClient : IDisposable
             ["wait-for-websocket"] = true,
             ["record-output"] = false,
         };
+        (JsonElement envelope, string path) = await PostExecAsync(project, instance, body, ct);
+        return WebSocketOperationOf(envelope, path);
+    }
+
+    /// POST /1.0/instances/{name}/exec with a terminal: a pty in the guest, its bytes on the websocket "0" and its window
+    /// size on "control" (titan-ops features/vm/design.md#vm-console).
+    public async Task<IncusExecOperation> StartTerminalExecAsync(
+        string project, string instance, IReadOnlyList<string> command, int columns, int rows, string terminal,
+        CancellationToken ct)
+    {
+        var body = new Dictionary<string, object>
+        {
+            ["command"] = command,
+            ["interactive"] = true,
+            ["wait-for-websocket"] = true,
+            ["record-output"] = false,
+            ["width"] = columns,
+            ["height"] = rows,
+            ["environment"] = new Dictionary<string, string> { ["TERM"] = terminal },
+        };
+        (JsonElement envelope, string path) = await PostExecAsync(project, instance, body, ct);
+        return WebSocketOperationOf(envelope, path);
+    }
+
+    /// POST /1.0/instances/{name}/exec with no websockets and no output kept: only the command's exit
+    /// code, read from the operation, comes back. Returns the operation id.
+    public async Task<string> StartExecForExitCodeAsync(
+        string project, string instance, IReadOnlyList<string> command, CancellationToken ct)
+    {
+        var body = new Dictionary<string, object>
+        {
+            ["command"] = command,
+            ["interactive"] = false,
+            ["wait-for-websocket"] = false,
+            ["record-output"] = false,
+        };
+        (JsonElement envelope, string path) = await PostExecAsync(project, instance, body, ct);
+        bool hasOperation = envelope.TryGetProperty("metadata", out JsonElement operation)
+            && operation.ValueKind == JsonValueKind.Object
+            && operation.TryGetProperty("id", out JsonElement id)
+            && id.ValueKind == JsonValueKind.String;
+        if (!hasOperation)
+        {
+            throw NotIncusShaped(path);
+        }
+        return envelope.GetProperty("metadata").GetProperty("id").GetString()!;
+    }
+
+    // "Instance is not running" is the VM's state; any other refusal is the cluster's.
+    private async Task<(JsonElement Envelope, string Path)> PostExecAsync(
+        string project, string instance, Dictionary<string, object> body, CancellationToken ct)
+    {
+        string path = $"1.0/instances/{Uri.EscapeDataString(instance)}/exec?project={Uri.EscapeDataString(project)}";
         (System.Net.HttpStatusCode status, JsonElement envelope) = await SendAsync(
             () => new HttpRequestMessage(HttpMethod.Post, path)
             {
@@ -151,38 +203,7 @@ public sealed class IncusClient : IDisposable
             }
             throw new ServiceUnavailableException("CLUSTER_ERROR", $"Incus answered {(int)status} on /{path}: {error}");
         }
-        return WebSocketOperationOf(envelope, path);
-    }
-
-    /// POST /1.0/instances/{name}/console of type console: the VM's serial console, without force, so a console another
-    /// session holds is refused rather than taken (titan-ops features/vm/design.md#vm-console). The operation carries the
-    /// websockets "0" (bytes) and "control".
-    public async Task<IncusExecOperation> StartConsoleAsync(string project, string instance, CancellationToken ct)
-    {
-        string path = $"1.0/instances/{Uri.EscapeDataString(instance)}/console?project={Uri.EscapeDataString(project)}";
-        var body = new Dictionary<string, object> { ["type"] = "console" };
-        (System.Net.HttpStatusCode status, JsonElement envelope) = await SendAsync(
-            () => new HttpRequestMessage(HttpMethod.Post, path)
-            {
-                Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json"),
-            }, path, ct);
-        bool isSuccess = (int)status >= 200 && (int)status < 300;
-        if (!isSuccess)
-        {
-            string error = ErrorOf(envelope);
-            bool notRunning = error.Contains("not running", StringComparison.OrdinalIgnoreCase);
-            if (notRunning)
-            {
-                throw new BusinessException("VM_INVALID_STATUS", "The VM is not running on its cluster.");
-            }
-            bool alreadyConnected = error.Contains("already connected", StringComparison.OrdinalIgnoreCase);
-            if (alreadyConnected)
-            {
-                throw new BusinessException("VM_CONSOLE_BUSY", "Another console session is open on this VM; close it first.");
-            }
-            throw new ServiceUnavailableException("CLUSTER_ERROR", $"Incus answered {(int)status} on /{path}: {error}");
-        }
-        return WebSocketOperationOf(envelope, path);
+        return (envelope, path);
     }
 
     private IncusExecOperation WebSocketOperationOf(JsonElement envelope, string path)
@@ -242,9 +263,8 @@ public sealed class IncusClient : IDisposable
             return err.GetString() ?? "";
         }, ct);
 
-    /// An operation's status and error after GET /1.0/operations/{id}/wait?timeout=N, which answers once the operation
-    /// ends or after N seconds with the status it has then (measured on Incus 7.0.2, 2026-11-16: 200, status Running, after
-    /// 1 s).
+    /// An operation after GET /1.0/operations/{id}/wait?timeout=N, which answers once the operation ends or after N
+    /// seconds with the status it has then (measured on Incus 7.0.2, 2026-11-16: 200, status Running, after 1 s).
     public Task<IncusOperationState> GetOperationStateAsync(string operationId, int waitSeconds, CancellationToken ct) =>
         ReadAsync($"1.0/operations/{Uri.EscapeDataString(operationId)}/wait?timeout={waitSeconds}", operation =>
         {
@@ -255,7 +275,7 @@ public sealed class IncusClient : IDisposable
             {
                 error = err.GetString() ?? "";
             }
-            return new IncusOperationState(status, error);
+            return new IncusOperationState(status, error, ExitCodeOf(operation));
         }, ct);
 
     /// The exit code of an exec once it has finished: GET /1.0/operations/{id}/wait?timeout=N waits for the operation;
@@ -264,20 +284,22 @@ public sealed class IncusClient : IDisposable
     /// then answers 200 with status Running, measured 2026-11-16); an error answer is CLUSTER_ERROR, which
     /// IncusExecSession turns into null too.
     public Task<int?> GetExecExitCodeAsync(string operationId, int waitSeconds, CancellationToken ct) =>
-        ReadAsync($"1.0/operations/{Uri.EscapeDataString(operationId)}/wait?timeout={waitSeconds}", operation =>
+        ReadAsync($"1.0/operations/{Uri.EscapeDataString(operationId)}/wait?timeout={waitSeconds}", ExitCodeOf, ct);
+
+    private static int? ExitCodeOf(JsonElement operation)
+    {
+        bool hasMetadata = operation.TryGetProperty("metadata", out JsonElement metadata) && metadata.ValueKind == JsonValueKind.Object;
+        if (!hasMetadata)
         {
-            bool hasMetadata = operation.TryGetProperty("metadata", out JsonElement metadata) && metadata.ValueKind == JsonValueKind.Object;
-            if (!hasMetadata)
-            {
-                return (int?)null;
-            }
-            bool hasReturn = metadata.TryGetProperty("return", out JsonElement code) && code.ValueKind == JsonValueKind.Number;
-            if (!hasReturn)
-            {
-                return null;
-            }
-            return code.GetInt32();
-        }, ct);
+            return null;
+        }
+        bool hasReturn = metadata.TryGetProperty("return", out JsonElement code) && code.ValueKind == JsonValueKind.Number;
+        if (!hasReturn)
+        {
+            return null;
+        }
+        return code.GetInt32();
+    }
 
     private static string ErrorOf(JsonElement envelope)
     {

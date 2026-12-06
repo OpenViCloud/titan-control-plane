@@ -8,7 +8,7 @@ using Titan.Infrastructure.Sessions;
 namespace Titan.Tests.Infrastructure.Incus;
 
 // The relay between the customer's websocket and a VM's console (titan-ops features/vm/design.md#vm-console), against a
-// console that behaves as the Incus 7.0.1 source does (FakeIncusConsoleServer). Every timeout of the relay runs on a fake
+// shell that behaves as Incus 7.0.2's interactive exec did on dev (FakeIncusConsoleServer). Every timeout of the relay runs on a fake
 // clock that only a test moves.
 public class ConsoleRelayTests
 {
@@ -83,7 +83,7 @@ public class ConsoleRelayTests
     }
 
     [Fact]
-    public async Task Bytes_FlowBothWays_AndTheCustomersClose_EndsTheConsoleOnIncus()
+    public async Task Bytes_FlowBothWays_AndTheCustomersClose_KillsTheShell()
     {
         await using Rig rig = await StartAsync(FakeIncusConsoleServer.Mode.Echo);
         Task<ConsoleRelayResult> relay = RelayAsync(rig);
@@ -97,12 +97,11 @@ public class ConsoleRelayTests
         Assert.Equal(ConsoleEnding.CustomerClosed, result.Ending);
         Assert.Equal(7, result.BytesUp);
         Assert.Equal(FakeIncusConsoleServer.Prompt.Length + 7, result.BytesDown);
-        Task ended = await Task.WhenAny(rig.Incus.ConsoleEnded.Task, Task.Delay(RealWait));
-        Assert.Same(rig.Incus.ConsoleEnded.Task, ended);
+        Task ended = await Task.WhenAny(rig.Incus.ShellKilled.Task, Task.Delay(RealWait));
+        Assert.Same(rig.Incus.ShellKilled.Task, ended);
     }
 
-    // Incus reads window-resize with string arguments (instance_console.go:286); the customer's own text never reaches
-    // control.
+    // Incus reads window-resize with string arguments; the customer's own text never reaches control.
     [Fact]
     public async Task AResize_ReachesControl_AsWindowResize()
     {
@@ -159,11 +158,11 @@ public class ConsoleRelayTests
         await relay.WaitAsync(RealWait);
     }
 
-    // The console ended on Incus (the VM stopped): its end is an empty text message (rwc.go:92).
+    // The shell exited: its end is an empty text message on "0".
     [Fact]
-    public async Task TheConsoleEnding_ClosesTheCustomerNormally()
+    public async Task TheShellExiting_ClosesTheCustomerNormally()
     {
-        await using Rig rig = await StartAsync(FakeIncusConsoleServer.Mode.EndsAfterPrompt);
+        await using Rig rig = await StartAsync(FakeIncusConsoleServer.Mode.ExitsAfterPrompt);
         Task<ConsoleRelayResult> relay = RelayAsync(rig);
 
         Assert.Equal(FakeIncusConsoleServer.Prompt, await ReadAsync(rig.Customer, FakeIncusConsoleServer.Prompt.Length));
@@ -200,6 +199,7 @@ public class ConsoleRelayTests
         }
         ConsoleRelayResult result = await relay.WaitAsync(TimeSpan.FromSeconds(1));
         Assert.Equal(ConsoleEnding.Idle, result.Ending);
+        Assert.Same(rig.Incus.ShellKilled.Task, await Task.WhenAny(rig.Incus.ShellKilled.Task, Task.Delay(RealWait)));
         Assert.Equal("idle", (await closed.WaitAsync(RealWait)).CloseStatusDescription);
     }
 }

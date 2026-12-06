@@ -16,8 +16,10 @@ public record CreateVmCommand(
     // Saved keys of the caller's tenant that sshd accepts for the `ubuntu` user, written once at the VM's first boot
     // (titan-ops features/vm/design.md#ssh-key).
     List<Guid>? SshKeyIds = null,
-    // The `ubuntu` user's password for the web console, 12 to 72 characters; only its SHA-512 crypt hash leaves the
-    // request (titan-ops features/vm/design.md#console-password).
+    // A password for the `ubuntu` user, 12 to 72 characters, deprecated: the console asks for none. Only its SHA-512
+    // crypt hash leaves the request (titan-ops features/vm/design.md#console-password).
+    [property: System.ComponentModel.Description("Deprecated, will be removed in a later version: the portal's console "
+        + "asks for no password. A password set for the user ubuntu in the new VM.")]
     string? ConsolePassword = null,
     // Seconds a stop waits for the guest to shut down before the power is cut; absent is Vm.DefaultStopTimeoutSeconds
     // (titan-ops features/vm/design.md#vm-stop-timeout).
