@@ -10,7 +10,7 @@ using Titan.Tests.Fakes;
 namespace Titan.Tests.Services;
 
 // The write half of opening a console (titan-ops features/vm/design.md#vm-console): who opened it, recorded once the
-// console attached. The console endpoint runs it as the ticket's taker.
+// shell is started in the guest. The console endpoint runs it as the ticket's taker.
 public class VmConsoleHandlerTests
 {
     private readonly Mock<IVmRepository> _vms = new();

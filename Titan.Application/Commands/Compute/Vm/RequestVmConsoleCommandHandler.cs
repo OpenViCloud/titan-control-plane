@@ -5,8 +5,8 @@ using Titan.Application.Commands.Compute.Vm.Contracts;
 
 namespace Titan.Application.Commands.Compute.Vm;
 
-// The write half of opening a console (titan-ops features/vm/design.md#vm-console): who opened it, recorded once Incus
-// attached the console. The console changes nothing on the VM.
+// The write half of opening a console (titan-ops features/vm/design.md#vm-console): who opened it, recorded once the
+// shell is started in the guest. Titan changes nothing on the VM.
 public class RequestVmConsoleCommandHandler(IVmRepository repo, ICurrentUser currentUser, IActivityRecorder activity)
 {
     public async Task HandleAsync(RequestVmConsoleCommand command, CancellationToken ct = default)

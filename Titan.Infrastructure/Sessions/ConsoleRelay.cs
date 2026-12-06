@@ -11,16 +11,16 @@ public sealed record ConsoleRelayOptions(TimeSpan IdleTimeout, TimeSpan CloseWai
 
 public enum ConsoleEnding
 {
-    ConsoleEnded,   // Incus ended the console (the VM stopped, Incus closed)
-    CustomerClosed, // the customer closed or dropped; closing control ended the console on Incus
+    ConsoleEnded,   // the console's stream ended on Incus (the shell exited, the VM stopped)
+    CustomerClosed, // the customer closed or dropped; closing control ended the shell
     Idle,           // no byte either way for IdleTimeout
 }
 
 public sealed record ConsoleRelayResult(long BytesUp, long BytesDown, ConsoleEnding Ending);
 
-// Copies bytes between the customer's websocket and a VM's console on Incus (titan-ops features/vm/design.md#vm-console).
-// Binary frames are console bytes both ways. A text message from the customer is a command: only a resize, rebuilt as
-// Incus's window-resize, ever reaches control; the customer's text is never forwarded. On "0", Incus ends the console with
+// Copies bytes between the customer's websocket and the shell of a VM's console (titan-ops features/vm/design.md#vm-console).
+// Binary frames are terminal bytes both ways. A text message from the customer is a command: only a resize, rebuilt as
+// Incus's window-resize, ever reaches control; the customer's text is never forwarded. On "0", Incus ends the stream with
 // an empty text message, or drops the socket. The relay keeps no byte it copies. Every timeout runs on `clock`.
 public static class ConsoleRelay
 {
@@ -48,7 +48,7 @@ public static class ConsoleRelay
             ending = ConsoleEnding.CustomerClosed;
         }
 
-        // Closing control is what ends a console on Incus; it then drops "0", which ends the copy down.
+        // Closing control is what ends the shell on Incus; the end of its stream on "0" ends the copy down.
         if (ending != ConsoleEnding.ConsoleEnded)
         {
             await CloseAsync(control, "", options.CloseWait, clock);

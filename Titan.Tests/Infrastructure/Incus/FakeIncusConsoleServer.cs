@@ -15,43 +15,46 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Titan.Tests.Infrastructure.Incus;
 
-// An in-process HTTPS server that answers a console request the way the Incus 7.0.1 source does (github.com/lxc/incus
-// v7.0.1, cmd/incusd/instance_console.go and shared/ws/rwc.go); dev arm64 cannot attach a real serial console, so the
-// source is the reference (titan-ops features/vm/design.md#vm-console):
-// - POST /1.0/instances/{name}/console answers an async websocket operation with fds "0" and "control"; a second
-//   console without force is refused with "This console is already connected. Force is required to take it over."
-//   (instance_console.go:572), a stopped instance with 400 "Instance is not running".
-// - The console attaches once "0" is connected (:229-232); bytes go both ways as binary messages (rwc.go:77); a text or
-//   close message on "0" ends that direction (rwc.go:43); the end of the console is an empty text message (rwc.go:92).
-// - A closed "control" ends the console (:265-268); "window-resize" arrives on control with string args (:286).
-// - When the console cannot attach (dev arm64), the operation fails and nothing closes the sockets (:232 returns before
-//   the defer at :339-354).
-// Here the console echoes what it is sent, after a Prompt.
+// An in-process HTTPS server that answers a console session's two execs as Incus 7.0.2 did on dev, 2026-12-05
+// (titan-ops features/vm/design.md#vm-console):
+// - POST /1.0/instances/{name}/exec without websockets (the check for the shell user) answers an operation: no agent ⇒
+//   Failure "VM agent isn't currently running"; the command ran ⇒ Success with its code as "return"; a busy guest ⇒
+//   still Running when the wait ends. A stopped instance ⇒ 400 "Instance is not running".
+// - POST exec, interactive and waiting for websockets (the shell), answers fds "0" and "control". The shell writes on
+//   "0" once it is connected; bytes go both ways as binary messages.
+// - Only a closed or dropped "control" ends the shell: closing "0" alone leaves it running.
+// - A shell that exits sends an empty text message on "0".
+// Here the shell echoes what it is sent, after a Prompt.
 internal sealed class FakeIncusConsoleServer : IAsyncDisposable
 {
     public enum Mode
     {
-        Echo,            // writes Prompt, then echoes until "0" or control ends
+        Echo,            // writes Prompt, then echoes until control ends
         Swallows,        // writes Prompt, then reads without writing back
-        EndsAfterPrompt, // writes Prompt, then ends the console on its own 1.5 s later (the VM stopped)
-        CannotAttach,    // the operation fails once "0" connects; the sockets stay open
-        EndsAtOnce,      // the console ends as soon as it attaches (the VM stopped at that moment)
-        Busy,            // POST console answers "already connected"
-        NotRunning,      // POST console answers 400 "Instance is not running"
+        ExitsAfterPrompt,// writes Prompt, then the shell exits
+        AgentDown,       // the check fails: no agent in the guest
+        NoShellUser,     // the check runs and exits 1: no such user yet
+        CheckUnanswered, // the check is still running when the wait ends
+        CheckFails,      // the check's operation fails for a reason that is not the agent
+        NotRunning,      // POST exec answers 400 "Instance is not running"
     }
 
-    public const string Prompt = "login: ";
-    public const string CannotAttachError = "Failed to swap console ring buffer with socket: GenericError: Chardev user does not support chardev hotswap";
+    public const string Prompt = "ubuntu@vm:~$ ";
+    public const string AgentDownError = "VM agent isn't currently running";
+    public const string OtherError = "Failed to retrieve PID of executing child process";
 
     private readonly WebApplication _app;
     public string Endpoint { get; }
     public string Fingerprint { get; }
     public Mode Behaviour { get; set; } = Mode.Echo;
-    public ConcurrentQueue<string> ConsoleRequests { get; } = new();
+    // The real server waits as long as asked for a check a busy guest does not answer; here only this long.
+    public TimeSpan UnansweredWait { get; set; } = TimeSpan.FromMilliseconds(200);
+    // Every POST exec, as path, query and body, in the order they arrived.
+    public ConcurrentQueue<string> ExecRequests { get; } = new();
     public ConcurrentQueue<string> ControlMessages { get; } = new();
     public HashSet<string> TrustedClientFingerprints { get; }
-    // Set when the console ended because control closed or "0" sent its end.
-    public TaskCompletionSource ConsoleEnded { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    // Set when the shell ended because control closed or dropped.
+    public TaskCompletionSource ShellKilled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public long BytesIn => Interlocked.Read(ref _bytesIn);
     private long _bytesIn;
 
@@ -61,10 +64,10 @@ internal sealed class FakeIncusConsoleServer : IAsyncDisposable
     {
         public required string Id { get; init; }
         public required Dictionary<string, string> Secrets { get; init; }
-        public ConcurrentDictionary<string, WebSocket> Sockets { get; } = new();
         public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string Status { get; set; } = "Running";
         public string Err { get; set; } = "";
+        public int? Return { get; set; }
     }
 
     private FakeIncusConsoleServer(WebApplication app, string endpoint, string fingerprint, HashSet<string> trusted)
@@ -107,10 +110,10 @@ internal sealed class FakeIncusConsoleServer : IAsyncDisposable
             return;
         }
         string path = context.Request.Path.Value ?? "";
-        bool isConsole = HttpMethods.IsPost(context.Request.Method) && path.EndsWith("/console");
-        if (isConsole)
+        bool isExec = HttpMethods.IsPost(context.Request.Method) && path.EndsWith("/exec");
+        if (isExec)
         {
-            await StartConsoleAsync(context);
+            await StartExecAsync(context);
             return;
         }
         bool isWebSocket = path.StartsWith("/1.0/operations/") && path.EndsWith("/websocket");
@@ -122,57 +125,96 @@ internal sealed class FakeIncusConsoleServer : IAsyncDisposable
         bool isWait = HttpMethods.IsGet(context.Request.Method) && path.StartsWith("/1.0/operations/") && path.EndsWith("/wait");
         if (isWait)
         {
-            string id = path["/1.0/operations/".Length..^"/wait".Length];
-            bool known = _operations.TryGetValue(id, out Operation? operation);
-            if (!known)
-            {
-                await WriteAsync(context, 404, """{"type":"error","error_code":404,"error":"Operation not found"}""");
-                return;
-            }
-            int seconds = int.Parse(context.Request.Query["timeout"].ToString());
-            await Task.WhenAny(operation!.Done.Task, Task.Delay(TimeSpan.FromSeconds(seconds)));
-            string body = JsonSerializer.Serialize(new
-            {
-                type = "sync",
-                status = "Success",
-                status_code = 200,
-                metadata = new { id, @class = "websocket", status = operation.Status, err = operation.Err, metadata = new { } },
-            });
-            await WriteAsync(context, 200, body);
+            await WaitAsync(context, path["/1.0/operations/".Length..^"/wait".Length]);
             return;
         }
         await WriteAsync(context, 404, """{"type":"error","error_code":404,"error":"not found"}""");
     }
 
-    private async Task StartConsoleAsync(HttpContext context)
+    private async Task WaitAsync(HttpContext context, string operationId)
+    {
+        bool known = _operations.TryGetValue(operationId, out Operation? operation);
+        if (!known)
+        {
+            await WriteAsync(context, 404, """{"type":"error","error_code":404,"error":"Operation not found"}""");
+            return;
+        }
+        TimeSpan wait = TimeSpan.FromSeconds(int.Parse(context.Request.Query["timeout"].ToString()));
+        bool unanswered = Behaviour == Mode.CheckUnanswered;
+        if (unanswered)
+        {
+            wait = UnansweredWait;
+        }
+        await Task.WhenAny(operation!.Done.Task, Task.Delay(wait, context.RequestAborted));
+        var inner = new Dictionary<string, object>();
+        if (operation.Return != null)
+        {
+            inner["return"] = operation.Return.Value;
+        }
+        string body = JsonSerializer.Serialize(new
+        {
+            type = "sync",
+            status = "Success",
+            status_code = 200,
+            metadata = new { id = operationId, status = operation.Status, err = operation.Err, metadata = inner },
+        });
+        await WriteAsync(context, 200, body);
+    }
+
+    private async Task StartExecAsync(HttpContext context)
     {
         string body = await new StreamReader(context.Request.Body).ReadToEndAsync();
-        ConsoleRequests.Enqueue(context.Request.Path + context.Request.QueryString + " " + body);
+        ExecRequests.Enqueue(context.Request.Path + context.Request.QueryString + " " + body);
         if (Behaviour == Mode.NotRunning)
         {
             await WriteAsync(context, 400, """{"type":"error","status":"","status_code":0,"operation":"","error_code":400,"error":"Instance is not running","metadata":null}""");
             return;
         }
-        if (Behaviour == Mode.Busy)
+        bool wantsWebSockets = JsonDocument.Parse(body).RootElement.GetProperty("wait-for-websocket").GetBoolean();
+        var secrets = new Dictionary<string, string>();
+        if (wantsWebSockets)
         {
-            await WriteAsync(context, 500, """{"type":"error","status":"","status_code":0,"operation":"","error_code":500,"error":"This console is already connected. Force is required to take it over.","metadata":null}""");
-            return;
+            secrets = new[] { "0", "control" }.ToDictionary(fd => fd, _ => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)));
         }
-        var operation = new Operation
-        {
-            Id = Guid.NewGuid().ToString(),
-            Secrets = new[] { "0", "control" }.ToDictionary(fd => fd, _ => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32))),
-        };
+        var operation = new Operation { Id = Guid.NewGuid().ToString(), Secrets = secrets };
         _operations[operation.Id] = operation;
+        if (!wantsWebSockets)
+        {
+            RunCheck(operation);
+        }
+        object inner = new { };
+        if (wantsWebSockets)
+        {
+            inner = new { fds = secrets };
+        }
         string answer = JsonSerializer.Serialize(new
         {
             type = "async",
             status = "Operation created",
             status_code = 100,
             operation = "/1.0/operations/" + operation.Id,
-            metadata = new { id = operation.Id, @class = "websocket", status = "Running", metadata = new { fds = operation.Secrets } },
+            metadata = new { id = operation.Id, status = "Running", metadata = inner },
         });
         await WriteAsync(context, 202, answer);
+    }
+
+    private void RunCheck(Operation operation)
+    {
+        if (Behaviour == Mode.CheckUnanswered)
+        {
+            return;
+        }
+        if (Behaviour == Mode.AgentDown || Behaviour == Mode.CheckFails)
+        {
+            operation.Status = "Failure";
+            operation.Err = Behaviour == Mode.AgentDown ? AgentDownError : OtherError;
+        }
+        else
+        {
+            operation.Status = "Success";
+            operation.Return = Behaviour == Mode.NoShellUser ? 1 : 0;
+        }
+        operation.Done.TrySetResult();
     }
 
     private async Task ConnectAsync(HttpContext context, string operationId)
@@ -186,22 +228,15 @@ internal sealed class FakeIncusConsoleServer : IAsyncDisposable
             return;
         }
         WebSocket socket = await context.WebSockets.AcceptWebSocketAsync();
-        operation!.Sockets[fd] = socket;
         if (fd == "control")
         {
-            _ = Task.Run(() => ReadControlAsync(operation, socket));
+            _ = Task.Run(() => ReadControlAsync(operation!, socket));
         }
         else
         {
-            _ = Task.Run(() => RunConsoleAsync(operation, socket));
+            _ = Task.Run(() => RunShellAsync(operation!, socket));
         }
-        // A console that could not attach leaves its connections open until the client goes.
-        if (Behaviour == Mode.CannotAttach)
-        {
-            await Task.Delay(Timeout.Infinite, context.RequestAborted).ContinueWith(_ => { });
-            return;
-        }
-        await operation.Done.Task;
+        await operation!.Done.Task;
     }
 
     private async Task ReadControlAsync(Operation operation, WebSocket control)
@@ -222,31 +257,17 @@ internal sealed class FakeIncusConsoleServer : IAsyncDisposable
         catch (WebSocketException)
         {
         }
-        End(operation, "Success");
+        ShellKilled.TrySetResult();
+        End(operation);
     }
 
-    private async Task RunConsoleAsync(Operation operation, WebSocket data)
+    private async Task RunShellAsync(Operation operation, WebSocket data)
     {
-        if (Behaviour == Mode.CannotAttach)
-        {
-            operation.Status = "Failure";
-            operation.Err = CannotAttachError;
-            operation.Done.TrySetResult();
-            return;
-        }
-        if (Behaviour == Mode.EndsAtOnce)
-        {
-            End(operation, "Success");
-            return;
-        }
         await data.SendAsync(Encoding.ASCII.GetBytes(Prompt), WebSocketMessageType.Binary, true, CancellationToken.None);
-        if (Behaviour == Mode.EndsAfterPrompt)
+        if (Behaviour == Mode.ExitsAfterPrompt)
         {
-            // Past the control plane's one read of the operation (IncusShellConnector.ConsoleAttachWaitSeconds), so the
-            // console counts as attached.
-            await Task.Delay(TimeSpan.FromSeconds(1.5));
             await data.SendAsync(ReadOnlyMemory<byte>.Empty, WebSocketMessageType.Text, true, CancellationToken.None);
-            End(operation, "Success");
+            End(operation);
             return;
         }
         var buffer = new byte[64 * 1024];
@@ -257,7 +278,8 @@ internal sealed class FakeIncusConsoleServer : IAsyncDisposable
                 WebSocketReceiveResult received = await data.ReceiveAsync(buffer, CancellationToken.None);
                 if (received.MessageType != WebSocketMessageType.Binary)
                 {
-                    break;
+                    // Closing "0" alone ends nothing: the shell runs on until control ends.
+                    return;
                 }
                 Interlocked.Add(ref _bytesIn, received.Count);
                 if (Behaviour == Mode.Swallows)
@@ -270,17 +292,15 @@ internal sealed class FakeIncusConsoleServer : IAsyncDisposable
         catch (WebSocketException)
         {
         }
-        End(operation, "Success");
     }
 
-    // Incus closes both connections when the console ends, without a close handshake.
-    private void End(Operation operation, string status)
+    // The shell ends: its operation is done.
+    private static void End(Operation operation)
     {
         if (operation.Status == "Running")
         {
-            operation.Status = status;
+            operation.Status = "Success";
         }
-        ConsoleEnded.TrySetResult();
         operation.Done.TrySetResult();
     }
 

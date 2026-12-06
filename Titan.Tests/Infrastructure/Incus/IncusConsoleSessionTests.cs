@@ -1,15 +1,15 @@
-using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Text;
+using Titan.Application.Exceptions;
 using Titan.Application.Options;
 using Titan.Domain.Exceptions;
 using Titan.Infrastructure.Incus;
 
 namespace Titan.Tests.Infrastructure.Incus;
 
-// Opening a VM's serial console on the cluster's Incus (titan-ops features/vm/design.md#vm-console): the same client
-// certificate and pinned server as every call, the console's two websockets, then one read of the operation, since a
-// console Incus cannot attach fails the operation and leaves the sockets open.
+// Opening a VM's console, a shell through the guest's agent (titan-ops features/vm/design.md#vm-console): the same client
+// certificate and pinned server as every call, first a check that the shell's user is in the guest, then the interactive
+// exec and its two websockets.
 public class IncusConsoleSessionTests
 {
     private static async Task<(IncusShellConnector Connector, ClusterOptions Configured, string TitanFingerprint)> Connector()
@@ -42,60 +42,60 @@ public class IncusConsoleSessionTests
         return server;
     }
 
-    // No force: a console another tab holds is not taken from it.
     [Fact]
-    public async Task OpenConsole_AsksForTheSerialConsole_WithoutForce_AndConnectsItsTwoChannels()
+    public async Task OpenConsole_ChecksForTheUser_ThenStartsItsLoginShell_AndConnectsItsTwoChannels()
     {
         var (connector, configured, titan) = await Connector();
         await using var server = await ServerAsync(configured, titan, FakeIncusConsoleServer.Mode.Echo);
 
         await using IncusConsoleSession session = await connector.OpenConsoleAsync("local-mac", "t-abc", "vmxyz", CancellationToken.None);
 
-        string request = Assert.Single(server.ConsoleRequests);
-        Assert.StartsWith("/1.0/instances/vmxyz/console?project=t-abc ", request);
-        Assert.Contains("\"type\":\"console\"", request);
-        Assert.DoesNotContain("force", request);
+        string[] requests = server.ExecRequests.ToArray();
+        Assert.Equal(2, requests.Length);
+        Assert.StartsWith("/1.0/instances/vmxyz/exec?project=t-abc ", requests[0]);
+        Assert.Contains("\"command\":[\"id\",\"ubuntu\"]", requests[0]);
+        Assert.Contains("\"interactive\":false", requests[0]);
+        Assert.Contains("\"wait-for-websocket\":false", requests[0]);
+        Assert.StartsWith("/1.0/instances/vmxyz/exec?project=t-abc ", requests[1]);
+        Assert.Contains("\"command\":[\"su\",\"-l\",\"ubuntu\"]", requests[1]);
+        Assert.Contains("\"interactive\":true", requests[1]);
+        Assert.Contains("\"wait-for-websocket\":true", requests[1]);
+        Assert.Contains("\"width\":80", requests[1]);
+        Assert.Contains("\"height\":24", requests[1]);
+        Assert.Contains("\"TERM\":\"xterm-256color\"", requests[1]);
         Assert.Equal(FakeIncusConsoleServer.Prompt, await ReadTextAsync(session.Data, FakeIncusConsoleServer.Prompt.Length));
         Assert.Equal(WebSocketState.Open, session.Control.State);
     }
 
-    [Fact]
-    public async Task AConsoleIncusCannotAttach_IsVmConsoleUnavailable_WithoutWaitingForTheSocketsToClose()
+    // A guest that is still booting: no agent yet, an agent before cloud-init has made the user, or one too busy to
+    // answer. None of them starts a shell.
+    [Theory]
+    [InlineData(nameof(FakeIncusConsoleServer.Mode.AgentDown))]
+    [InlineData(nameof(FakeIncusConsoleServer.Mode.NoShellUser))]
+    [InlineData(nameof(FakeIncusConsoleServer.Mode.CheckUnanswered))]
+    public async Task AGuestNotReadyForAShell_IsVmAgentNotReady_AndStartsNone(string mode)
     {
         var (connector, configured, titan) = await Connector();
-        await using var server = await ServerAsync(configured, titan, FakeIncusConsoleServer.Mode.CannotAttach);
-        var watch = Stopwatch.StartNew();
+        await using var server = await ServerAsync(configured, titan, Enum.Parse<FakeIncusConsoleServer.Mode>(mode));
 
         var refused = await Assert.ThrowsAsync<BusinessException>(() =>
             connector.OpenConsoleAsync("local-mac", "t-abc", "vmxyz", CancellationToken.None));
 
-        Assert.Equal("VM_CONSOLE_UNAVAILABLE", refused.Code);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"took {watch.Elapsed}");
-    }
-
-    // Only a console still Running after the read is attached; one that already ended is no session either.
-    [Fact]
-    public async Task AConsoleThatEndedBeforeTheRead_IsVmConsoleUnavailable()
-    {
-        var (connector, configured, titan) = await Connector();
-        await using var server = await ServerAsync(configured, titan, FakeIncusConsoleServer.Mode.EndsAtOnce);
-
-        var refused = await Assert.ThrowsAsync<BusinessException>(() =>
-            connector.OpenConsoleAsync("local-mac", "t-abc", "vmxyz", CancellationToken.None));
-
-        Assert.Equal("VM_CONSOLE_UNAVAILABLE", refused.Code);
+        Assert.Equal("VM_AGENT_NOT_READY", refused.Code);
+        Assert.Single(server.ExecRequests);
     }
 
     [Fact]
-    public async Task AConsoleAlreadyOpen_IsVmConsoleBusy()
+    public async Task ACheckThatFailsForAnotherReason_IsAClusterError()
     {
         var (connector, configured, titan) = await Connector();
-        await using var server = await ServerAsync(configured, titan, FakeIncusConsoleServer.Mode.Busy);
+        await using var server = await ServerAsync(configured, titan, FakeIncusConsoleServer.Mode.CheckFails);
 
-        var refused = await Assert.ThrowsAsync<BusinessException>(() =>
+        var refused = await Assert.ThrowsAsync<ServiceUnavailableException>(() =>
             connector.OpenConsoleAsync("local-mac", "t-abc", "vmxyz", CancellationToken.None));
 
-        Assert.Equal("VM_CONSOLE_BUSY", refused.Code);
+        Assert.Equal("CLUSTER_ERROR", refused.Code);
+        Assert.Single(server.ExecRequests);
     }
 
     [Fact]
@@ -110,9 +110,9 @@ public class IncusConsoleSessionTests
         Assert.Equal("VM_INVALID_STATUS", refused.Code);
     }
 
-    // Closing control is how a console ends on Incus (instance_console.go:265-268).
+    // Only the end of control ends the shell in the guest.
     [Fact]
-    public async Task DisposingTheSession_EndsTheConsoleOnIncus()
+    public async Task DisposingTheSession_KillsTheShellInTheGuest()
     {
         var (connector, configured, titan) = await Connector();
         await using var server = await ServerAsync(configured, titan, FakeIncusConsoleServer.Mode.Echo);
@@ -120,7 +120,7 @@ public class IncusConsoleSessionTests
 
         await session.DisposeAsync();
 
-        Task ended = await Task.WhenAny(server.ConsoleEnded.Task, Task.Delay(TimeSpan.FromSeconds(10)));
-        Assert.Same(server.ConsoleEnded.Task, ended);
+        Task ended = await Task.WhenAny(server.ShellKilled.Task, Task.Delay(TimeSpan.FromSeconds(10)));
+        Assert.Same(server.ShellKilled.Task, ended);
     }
 }

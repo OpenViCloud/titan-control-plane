@@ -2,8 +2,9 @@ using System.Net.WebSockets;
 
 namespace Titan.Infrastructure.Incus;
 
-// The Incus half of a console session (titan-ops features/vm/design.md#vm-console): "0" carries the console's bytes both
-// ways, "control" its window size; Incus ends the console when control closes.
+// The Incus half of a console session (titan-ops features/vm/design.md#vm-console): "0" carries the bytes of the shell's
+// terminal both ways, "control" its window size. Only the end of control ends the shell in the guest; the operation ends
+// once both are gone.
 public sealed class IncusConsoleSession(IncusClient client, string operationId, WebSocket data, WebSocket control)
     : IAsyncDisposable
 {
@@ -13,10 +14,11 @@ public sealed class IncusConsoleSession(IncusClient client, string operationId, 
 
     private static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(5);
 
-    // Closing control ends the console on Incus, so the next console of the VM is not refused as busy.
+    // Closing control first kills the shell and what runs in its foreground; closing "0" lets Incus end the operation.
     public async ValueTask DisposeAsync()
     {
         await CloseAsync(Control);
+        await CloseAsync(Data);
         Data.Dispose();
         Control.Dispose();
         client.Dispose();

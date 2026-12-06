@@ -198,7 +198,7 @@ public class OpenVmConsoleEndpointTests : IAsyncLifetime
     [Fact]
     public async Task ATicketUsedOnce_Is401_TheSecondTime()
     {
-        _incus!.Behaviour = FakeIncusConsoleServer.Mode.EndsAfterPrompt;
+        _incus!.Behaviour = FakeIncusConsoleServer.Mode.ExitsAfterPrompt;
         (OpenVmConsoleEndpoint first, _) = Endpoint(Ticket);
         Task handled = first.HandleAsync(CancellationToken.None);
         await ClosedAsync().WaitAsync(RealWait);
@@ -300,29 +300,18 @@ public class OpenVmConsoleEndpointTests : IAsyncLifetime
         Assert.Empty(_activity.Events);
     }
 
-    // Dev arm64: Incus cannot attach a serial console. Nothing recorded, the place given back.
+    // A guest still booting has no shell to give: nothing recorded, the place given back.
     [Fact]
-    public async Task AConsoleIncusCannotAttach_IsClosed4422Unavailable_RecordsNothing_AndGivesItsPlaceBack()
+    public async Task AGuestNotReady_IsClosed4422AgentNotReady_RecordsNothing_AndGivesItsPlaceBack()
     {
-        _incus!.Behaviour = FakeIncusConsoleServer.Mode.CannotAttach;
+        _incus!.Behaviour = FakeIncusConsoleServer.Mode.NoShellUser;
 
         (int code, string? reason) = await RefusedAfterTheUpgradeAsync();
 
         Assert.Equal(4422, code);
-        Assert.Equal("VM_CONSOLE_UNAVAILABLE", reason);
+        Assert.Equal("VM_AGENT_NOT_READY", reason);
         Assert.Empty(_activity.Events);
         Assert.Equal(ShellSessionLimiter.MaxSessionsPerTenant, await FreePlacesAsync());
-    }
-
-    [Fact]
-    public async Task AConsoleAlreadyOpen_IsClosed4422Busy()
-    {
-        _incus!.Behaviour = FakeIncusConsoleServer.Mode.Busy;
-
-        (int code, string? reason) = await RefusedAfterTheUpgradeAsync();
-
-        Assert.Equal(4422, code);
-        Assert.Equal("VM_CONSOLE_BUSY", reason);
     }
 
     // The customer gets the code; the cluster's address stays in the log.
@@ -355,12 +344,14 @@ public class OpenVmConsoleEndpointTests : IAsyncLifetime
     [Fact]
     public async Task ACustomerWhoLeavesWhileItOpens_GetsNoClose_AndNothingIsRecorded()
     {
+        _incus!.Behaviour = FakeIncusConsoleServer.Mode.CheckUnanswered;
+        _incus.UnansweredWait = TimeSpan.FromSeconds(5);
         (OpenVmConsoleEndpoint endpoint, _) = Endpoint(Ticket);
         using var gone = new CancellationTokenSource();
         Task handled = endpoint.HandleAsync(gone.Token);
-        // The console was asked for; the control plane is now opening it, and reading its operation alone takes a second.
+        // The check for the shell's user was asked for; the control plane is now waiting for its answer.
         var giveUp = DateTime.UtcNow + RealWait;
-        while (_incus!.ConsoleRequests.IsEmpty && DateTime.UtcNow < giveUp)
+        while (_incus!.ExecRequests.IsEmpty && DateTime.UtcNow < giveUp)
         {
             await Task.Delay(5);
         }
