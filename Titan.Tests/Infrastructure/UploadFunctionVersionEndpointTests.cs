@@ -130,6 +130,8 @@ public sealed class UploadFunctionVersionEndpointTests : IDisposable
     [InlineData("""{"runtime":"python3.15","memoryMiB":100}""")]
     [InlineData("""{"runtime":"python3.15","memoryMiB":128}""")]   // the size dropped from the catalog
     [InlineData("""{"runtime":"python3.15","timeoutSeconds":301}""")]
+    [InlineData("""{"runtime":"python3.15","timeoutSeconds":61}""")]   // an HTTP version tops out at 60
+    [InlineData("""{"runtime":"python3.15","schedule":"*/5 * * * *","timeoutSeconds":301}""")]
     [InlineData("""{"runtime":"python3.15","timeoutSeconds":14}""")]
     [InlineData("""{"runtime":"python3.15","handler":"../main"}""")]
     [InlineData("""{"runtime":"python3.15","minInstances":5,"maxInstances":5}""")]  // the min equals the max
@@ -234,21 +236,39 @@ public sealed class UploadFunctionVersionEndpointTests : IDisposable
     [Theory]
     [InlineData(14, false)]
     [InlineData(15, true)]
-    [InlineData(300, true)]
-    [InlineData(301, false)]
-    public void TheTimeout_IsFrom15To300Seconds(int seconds, bool valid)
+    [InlineData(60, true)]
+    [InlineData(61, false)]
+    [InlineData(300, false)]
+    public void TheTimeout_OfAnHttpVersion_IsFrom15To60Seconds(int seconds, bool valid)
     {
         var result = new UploadFunctionVersionConfigValidator().TestValidate(new UploadFunctionVersionConfig("python3.15", "main.handler", null, seconds));
 
         Assert.Equal(valid, result.IsValid);
     }
 
-    [Fact]
-    public void ATimeoutOutOfRange_SaysTheRange()
+    [Theory]
+    [InlineData(14, false)]
+    [InlineData(15, true)]
+    [InlineData(300, true)]
+    [InlineData(301, false)]
+    public void TheTimeout_OfAVersionWithASchedule_IsFrom15To300Seconds(int seconds, bool valid)
     {
-        var result = new UploadFunctionVersionConfigValidator().TestValidate(new UploadFunctionVersionConfig("python3.15", "main.handler", null, 14));
+        var result = new UploadFunctionVersionConfigValidator().TestValidate(
+            new UploadFunctionVersionConfig("python3.15", "main.handler", null, seconds, Schedule: "*/5 * * * *"));
 
-        Assert.Contains(result.Errors, e => e.ErrorMessage == "'timeoutSeconds' is 15 to 300.");
+        Assert.Equal(valid, result.IsValid);
+    }
+
+    [Fact]
+    public void ATimeoutOutOfRange_SaysBothRanges_WhateverTheTrigger()
+    {
+        var http = new UploadFunctionVersionConfigValidator().TestValidate(new UploadFunctionVersionConfig("python3.15", "main.handler", null, 61));
+        var cron = new UploadFunctionVersionConfigValidator().TestValidate(
+            new UploadFunctionVersionConfig("python3.15", "main.handler", null, 14, Schedule: "*/5 * * * *"));
+
+        const string message = "'timeoutSeconds' is 15 to 60 without a 'schedule', 15 to 300 with one.";
+        Assert.Contains(http.Errors, e => e.ErrorMessage == message);
+        Assert.Contains(cron.Errors, e => e.ErrorMessage == message);
     }
 
     [Theory]

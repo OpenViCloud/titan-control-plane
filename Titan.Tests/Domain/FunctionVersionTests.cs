@@ -231,14 +231,26 @@ public class FunctionVersionTests
 
     [Theory]
     [InlineData(15, true)]
-    [InlineData(300, true)]
+    [InlineData(60, true)]
+    [InlineData(61, false)]
+    [InlineData(300, false)]
     [InlineData(14, false)]
-    [InlineData(1, false)]
     [InlineData(0, false)]
-    [InlineData(301, false)]
-    public void IsATimeout_Is15To300(int seconds, bool expected)
+    public void AnHttpTimeout_Is15To60(int seconds, bool expected)
     {
-        Assert.Equal(expected, Function.IsATimeout(seconds));
+        Assert.Equal(expected, Function.IsATimeout(seconds, isCron: false));
+    }
+
+    [Theory]
+    [InlineData(15, true)]
+    [InlineData(60, true)]
+    [InlineData(300, true)]
+    [InlineData(301, false)]
+    [InlineData(14, false)]
+    [InlineData(0, false)]
+    public void ACronTimeout_Is15To300(int seconds, bool expected)
+    {
+        Assert.Equal(expected, Function.IsATimeout(seconds, isCron: true));
     }
 
     [Fact]

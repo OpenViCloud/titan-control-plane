@@ -30,10 +30,16 @@ public class UploadFunctionVersionConfigValidator : Validator<UploadFunctionVers
             .Must(FunctionAggregate.IsAMemorySize)
             .WithMessage($"'memoryMiB' is one of {string.Join(", ", FunctionAggregate.MemorySizesMiB)}.")
             .When(x => x.MemoryMiB != null);
-        RuleFor(x => x.TimeoutSeconds!.Value)
-            .Must(FunctionAggregate.IsATimeout)
-            .WithMessage($"'timeoutSeconds' is {FunctionAggregate.MinTimeoutSeconds} to {FunctionAggregate.MaxTimeoutSeconds}.")
-            .When(x => x.TimeoutSeconds != null);
+        // A version with a schedule is a cron run, any other an HTTP function.
+        RuleFor(x => x).Custom((config, context) =>
+        {
+            if (config.TimeoutSeconds != null && !FunctionAggregate.IsATimeout(config.TimeoutSeconds.Value, isCron: config.Schedule != null))
+            {
+                context.AddFailure("timeoutSeconds",
+                    $"'timeoutSeconds' is {FunctionAggregate.MinTimeoutSeconds} to {FunctionAggregate.MaxHttpTimeoutSeconds} without a 'schedule', " +
+                    $"{FunctionAggregate.MinTimeoutSeconds} to {FunctionAggregate.MaxTimeoutSeconds} with one.");
+            }
+        });
         // The pair as it will be stored: an absent one is the default, so a lone 'minInstances' of 10 is refused too.
         RuleFor(x => x).Custom((config, context) =>
         {
