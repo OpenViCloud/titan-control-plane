@@ -1327,6 +1327,7 @@ public class FunctionServiceTests : IDisposable
         Assert.Equal("main.handler", newest.Handler);
         Assert.Equal(256, newest.MemoryMiB);
         Assert.Equal(30, newest.TimeoutSeconds);
+        Assert.Equal(30, newest.CronTimeoutSeconds);
         Assert.Equal(versions[^1].CodeSha256, newest.CodeSha256);
         Assert.Equal(versions[^1].CodeBytes, newest.CodeBytes);
     }

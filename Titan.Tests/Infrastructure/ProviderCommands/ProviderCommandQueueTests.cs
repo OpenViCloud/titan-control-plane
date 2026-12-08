@@ -1068,6 +1068,7 @@ public class ProviderCommandQueueTests
         Assert.Equal(256, root.GetProperty("memoryMiB").GetInt32());
         Assert.Equal("250m", root.GetProperty("cpu").GetString());
         Assert.Equal(30, root.GetProperty("timeoutSeconds").GetInt32());
+        Assert.Equal(30, root.GetProperty("cronTimeoutSeconds").GetInt32());   // the version named none: its timeout
         Assert.Equal(0, root.GetProperty("minInstances").GetInt32());
         Assert.Equal(10, root.GetProperty("maxInstances").GetInt32());
         Assert.Equal(1, root.GetProperty("concurrency").GetInt32());
@@ -1550,7 +1551,7 @@ public class ProviderCommandQueueTests
         // OpenViCloud/titan-function-worker:resource/runtime/sync.go syncPayload.
         { ProviderCommandKinds.FunctionRuntimeSync, ["image", "name", "requestId", "runtimeId"] },
         // OpenViCloud/titan-function-worker:resource/function/deploy.go and delete.go.
-        { ProviderCommandKinds.FunctionDeploy, ["concurrency", "containerLimits", "cpu", "env", "functionId", "handler", "image", "key", "maxInstances", "memoryMiB", "minInstances", "requestId", "schedule", "secrets", "tenantId", "tenantQuota", "timeoutSeconds", "versionId"] },
+        { ProviderCommandKinds.FunctionDeploy, ["concurrency", "containerLimits", "cpu", "cronTimeoutSeconds", "env", "functionId", "handler", "image", "key", "maxInstances", "memoryMiB", "minInstances", "requestId", "schedule", "secrets", "tenantId", "tenantQuota", "timeoutSeconds", "versionId"] },
         { ProviderCommandKinds.FunctionDelete, ["functionId", "requestId", "tenantId"] },
         // OpenViCloud/titan-function-worker:resource/function/suspend.go suspensionPayload.
         { ProviderCommandKinds.FunctionSuspend, ["functionId", "requestId", "tenantId"] },

@@ -78,7 +78,8 @@ public class UploadFunctionVersionEndpoint(UploadFunctionVersionCommandHandler h
             config.Schedule,
             config.FromVersionId,
             config.MinInstances ?? FunctionAggregate.DefaultMinInstances,
-            config.MaxInstances ?? FunctionAggregate.DefaultMaxInstances);
+            config.MaxInstances ?? FunctionAggregate.DefaultMaxInstances,
+            config.CronTimeoutSeconds);
 
     /// Reads the two parts, the zip into zipPath. A config missing, a part given twice, a config that is not valid JSON
     /// of the right shape, and a form that gives the code twice over (the zip and fromVersionId) or not at all are a 400;
@@ -222,7 +223,8 @@ public record UploadFunctionVersionConfig(
     string? Schedule = null,
     Guid? FromVersionId = null,
     int? MinInstances = null,
-    int? MaxInstances = null);
+    int? MaxInstances = null,
+    int? CronTimeoutSeconds = null);
 
 // One secret of the config part: the tenant's secret by name, and "latest" or a version number.
 public record UploadFunctionVersionSecretConfig(string? Secret, JsonElement? Version)

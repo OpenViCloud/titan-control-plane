@@ -13,6 +13,7 @@ public record FunctionVersionQueryResult(
     string? Handler,
     int MemoryMiB,
     int TimeoutSeconds,
+    int CronTimeoutSeconds,
     int MinInstances,
     int MaxInstances,
     string CodeSha256,
@@ -23,7 +24,7 @@ public record FunctionVersionQueryResult(
     DateTimeOffset CreatedAt)
 {
     public static FunctionVersionQueryResult From(FunctionVersion v) =>
-        new(v.Id, v.Number, v.RuntimeName, v.Handler, v.MemoryMiB, v.TimeoutSeconds, v.MinInstances, v.MaxInstances, v.CodeSha256, v.CodeBytes,
+        new(v.Id, v.Number, v.RuntimeName, v.Handler, v.MemoryMiB, v.TimeoutSeconds, v.CronTimeoutSeconds, v.MinInstances, v.MaxInstances, v.CodeSha256, v.CodeBytes,
             new Dictionary<string, string>(v.Env, StringComparer.Ordinal),
             v.SecretRefs.ToDictionary(r => r.EnvName, r => new FunctionVersionSecretQueryResult(r.SecretName, r.Version), StringComparer.Ordinal),
             v.Schedule, v.CreatedAt);

@@ -20,4 +20,5 @@ public record UploadFunctionVersionCommand(
     string? Schedule,
     Guid? FromVersionId = null,
     int MinInstances = FunctionAggregate.DefaultMinInstances,
-    int MaxInstances = FunctionAggregate.DefaultMaxInstances);
+    int MaxInstances = FunctionAggregate.DefaultMaxInstances,
+    int? CronTimeoutSeconds = null);

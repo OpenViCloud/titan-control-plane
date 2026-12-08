@@ -4,7 +4,7 @@ namespace Titan.Domain.Aggregates.Function;
 /// of the catalog never changes a version), its configuration, where the zip is kept and what it held, and the function
 /// image pushed for it, and its variables, the secret versions it pins and its schedule, empty when it has none
 /// (titan-ops features/ovc-function/design.md#function-versions), whether that runtime checks the URL's key, and the
-/// instances it keeps running and its ceiling.
+/// instances it keeps running and its ceiling, and the timeout of its cron runs, absent for the version's own timeout.
 public sealed record FunctionVersionSpec(
     Guid VersionId,
     Guid RuntimeId,
@@ -25,4 +25,5 @@ public sealed record FunctionVersionSpec(
     string? Schedule,
     bool RuntimeChecksKey = false,
     int MinInstances = Function.DefaultMinInstances,
-    int MaxInstances = Function.DefaultMaxInstances);
+    int MaxInstances = Function.DefaultMaxInstances,
+    int? CronTimeoutSeconds = null);

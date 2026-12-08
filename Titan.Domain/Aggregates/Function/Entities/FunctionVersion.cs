@@ -22,6 +22,9 @@ public class FunctionVersion : IEntity
     public string? Handler { get; private set; }
     public int MemoryMiB { get; private set; }
     public int TimeoutSeconds { get; private set; }
+    /// What stops a cron run of the version; the version's TimeoutSeconds when the upload named none. Kept for a version
+    /// with no schedule too, where nothing reads it (titan-ops features/ovc-function/design.md#function-limits).
+    public int CronTimeoutSeconds { get; private set; }
     /// The instances kept running with no call, and the ceiling the function grows to: zero and ten when the upload
     /// named none (titan-ops features/ovc-function/design.md#function-limits).
     public int MinInstances { get; private set; }
@@ -66,6 +69,7 @@ public class FunctionVersion : IEntity
         Handler = spec.Handler,
         MemoryMiB = spec.MemoryMiB,
         TimeoutSeconds = spec.TimeoutSeconds,
+        CronTimeoutSeconds = spec.CronTimeoutSeconds ?? spec.TimeoutSeconds,
         MinInstances = spec.MinInstances,
         MaxInstances = spec.MaxInstances,
         CodeKey = spec.CodeKey,

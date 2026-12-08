@@ -229,16 +229,43 @@ public class FunctionVersionTests
         Assert.Null(Function.BilledSizeOf(2049));
     }
 
+    // The URL's timeout: a call through Cloudflare is cut at about 100 seconds, so a version above 60 would answer 524
+    // while the code ran and was billed (titan-ops features/ovc-function/design.md#function-limits).
     [Theory]
     [InlineData(15, true)]
-    [InlineData(300, true)]
+    [InlineData(60, true)]
+    [InlineData(61, false)]
+    [InlineData(300, false)]
     [InlineData(14, false)]
     [InlineData(1, false)]
     [InlineData(0, false)]
-    [InlineData(301, false)]
-    public void IsATimeout_Is15To300(int seconds, bool expected)
+    public void IsATimeout_Is15To60(int seconds, bool expected)
     {
         Assert.Equal(expected, Function.IsATimeout(seconds));
+    }
+
+    [Theory]
+    [InlineData(15, true)]
+    [InlineData(60, true)]
+    [InlineData(300, true)]
+    [InlineData(301, false)]
+    [InlineData(14, false)]
+    [InlineData(0, false)]
+    public void IsACronTimeout_Is15To300(int seconds, bool expected)
+    {
+        Assert.Equal(expected, Function.IsACronTimeout(seconds));
+    }
+
+    [Fact]
+    public void AVersion_KeepsItsCronTimeout_AndAnAbsentOneIsItsTimeout()
+    {
+        Function function = TestFunctions.AFunction();
+
+        FunctionVersion named = function.AddVersion(TestFunctions.Spec(function, timeoutSeconds: 30, schedule: "*/5 * * * *", cronTimeoutSeconds: 120));
+        FunctionVersion absent = function.AddVersion(TestFunctions.Spec(function, timeoutSeconds: 45, schedule: "*/5 * * * *"));
+
+        Assert.Equal((30, 120), (named.TimeoutSeconds, named.CronTimeoutSeconds));
+        Assert.Equal((45, 45), (absent.TimeoutSeconds, absent.CronTimeoutSeconds));
     }
 
     [Fact]
