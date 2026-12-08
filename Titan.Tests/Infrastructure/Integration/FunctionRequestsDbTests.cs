@@ -242,6 +242,26 @@ public class FunctionRequestsDbTests(PostgresFixture pg)
         Assert.Equal(["max_instances=10", "min_instances=0"], defaults);
     }
 
+    [Fact]
+    public async Task AVersionsCronTimeout_RoundTrips_AndItsColumnHasNoDefault()
+    {
+        Function function = TestFunctions.AFunction(_tenant, name: $"fn-{Guid.NewGuid():N}"[..12]);
+        function.AddVersion(TestFunctions.Spec(function, timeoutSeconds: 30, schedule: "*/5 * * * *", cronTimeoutSeconds: 120));
+        await using (TitanDbContext db = pg.NewDbContext())
+        {
+            db.Functions.Add(function);
+            await db.SaveChangesAsync();
+        }
+
+        await using TitanDbContext read = pg.NewDbContext();
+        FunctionVersion stored = Assert.Single((await new FunctionRepository(read).FindByIdAsync(function.Id))!.Versions);
+        Assert.Equal((30, 120), (stored.TimeoutSeconds, stored.CronTimeoutSeconds));
+        List<string> defaults = await read.Database.SqlQuery<string>(
+            $"SELECT column_name || '=' || coalesce(column_default, 'none') AS \"Value\" FROM information_schema.columns WHERE table_schema = 'core' AND table_name = 'function_versions' AND column_name = 'cron_timeout_seconds'")
+            .ToListAsync();
+        Assert.Equal(["cron_timeout_seconds=none"], defaults);
+    }
+
     // A copy of the deploy handler's critical section run on the real repository (the handler's gates before it reach
     // out of the database, and a test double is not allowed here): every function of the tenant locked in id order,
     // the total read from them, and the deploy made before the lock is released. That the handler takes this lock is

@@ -966,6 +966,17 @@ public class FunctionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Upload_CarriesTheCronTimeout_ToTheVersion_AndAnAbsentOneIsTheTimeout()
+    {
+        Function function = Seed();
+
+        await Upload().HandleAsync(UploadOf(function) with { Schedule = "*/5 * * * *", CronTimeoutSeconds = 120 });
+        await Upload().HandleAsync(UploadOf(function) with { Schedule = "*/5 * * * *" });
+
+        Assert.Equal([(30, 120), (30, 30)], function.Versions.OrderBy(v => v.Number).Select(v => (v.TimeoutSeconds, v.CronTimeoutSeconds)));
+    }
+
+    [Fact]
     public async Task Versions_CarryTheirMinAndMaxInstances()
     {
         Function function = Seed();
@@ -1298,6 +1309,17 @@ public class FunctionServiceTests : IDisposable
     }
 
     [Fact]
+    public void AVersionResult_ShowsTheUrlsTimeoutAndTheCronTimeoutApart()
+    {
+        Function function = TestFunctions.AFunction();
+        FunctionVersion version = function.AddVersion(TestFunctions.Spec(function, timeoutSeconds: 30, schedule: "*/5 * * * *", cronTimeoutSeconds: 120));
+
+        FunctionVersionQueryResult result = FunctionVersionQueryResult.From(version);
+
+        Assert.Equal((30, 120), (result.TimeoutSeconds, result.CronTimeoutSeconds));
+    }
+
+    [Fact]
     public async Task List_ShowsTheTenantsFunctions_ButNotTheDeletedOnes()
     {
         Function kept = Seed();
@@ -1327,6 +1349,7 @@ public class FunctionServiceTests : IDisposable
         Assert.Equal("main.handler", newest.Handler);
         Assert.Equal(256, newest.MemoryMiB);
         Assert.Equal(30, newest.TimeoutSeconds);
+        Assert.Equal(30, newest.CronTimeoutSeconds);
         Assert.Equal(versions[^1].CodeSha256, newest.CodeSha256);
         Assert.Equal(versions[^1].CodeBytes, newest.CodeBytes);
     }

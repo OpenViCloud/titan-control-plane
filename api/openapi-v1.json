@@ -4958,6 +4958,10 @@
             "type": "integer",
             "format": "int32"
           },
+          "cronTimeoutSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
           "minInstances": {
             "type": "integer",
             "format": "int32"
@@ -5099,6 +5103,11 @@
             "nullable": true
           },
           "maxInstances": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "cronTimeoutSeconds": {
             "type": "integer",
             "format": "int32",
             "nullable": true

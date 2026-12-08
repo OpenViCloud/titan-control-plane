@@ -87,6 +87,8 @@ public class FunctionVersionConfiguration : IEntityTypeConfiguration<FunctionVer
         builder.Property(v => v.Handler).HasColumnName("handler").HasColumnType("text");
         builder.Property(v => v.MemoryMiB).HasColumnName("memory_mib");
         builder.Property(v => v.TimeoutSeconds).HasColumnName("timeout_seconds");
+        // No store default: the migration backfills every version with its own timeout.
+        builder.Property(v => v.CronTimeoutSeconds).HasColumnName("cron_timeout_seconds");
         // No store default, as runtime_checks_key: the migration adds the columns with the values every version had
         // before (none kept running, a ceiling of ten).
         builder.Property(v => v.MinInstances).HasColumnName("min_instances");

@@ -21,7 +21,8 @@ internal static class TestFunctions
         int memoryMiB = 256, int timeoutSeconds = 30, Guid? runtimeId = null, string runtimeName = RuntimeName,
         string runtimeImage = RuntimeImage, string digest = Digest, IReadOnlyDictionary<string, string>? env = null,
         IReadOnlyList<FunctionSecretRef>? secretRefs = null, string? schedule = null, bool runtimeChecksKey = true,
-        string? codeSha256 = null, int minInstances = 0, int maxInstances = FunctionAggregate.DefaultMaxInstances)
+        string? codeSha256 = null, int minInstances = 0, int maxInstances = FunctionAggregate.DefaultMaxInstances,
+        int? cronTimeoutSeconds = null)
     {
         Guid id = versionId ?? Guid.NewGuid();
         return new FunctionVersionSpec(
@@ -29,7 +30,7 @@ internal static class TestFunctions
             FunctionAggregate.CodeKeyFor(function.TenantId, function.Id, id), codeSha256 ?? "sha256:" + new string('c', 64),
             1234, 5678, 3, digest, $"localhost:5100/fn/{function.TenantId}/{function.Id}@{digest}",
             env ?? new Dictionary<string, string>(), secretRefs ?? [], schedule, runtimeChecksKey,
-            minInstances, maxInstances);
+            minInstances, maxInstances, cronTimeoutSeconds);
     }
 
     internal static FunctionVersion WithVersion(this FunctionAggregate function, string? handler = "main.handler", int memoryMiB = 256,

@@ -447,6 +447,10 @@ namespace Titan.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<int>("CronTimeoutSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("cron_timeout_seconds");
+
                     b.Property<DateTimeOffset?>("DiscardedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("discarded_at");

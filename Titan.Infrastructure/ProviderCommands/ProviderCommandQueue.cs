@@ -338,6 +338,7 @@ public class ProviderCommandQueue(IProviderCommandRepository repository, TimePro
                 memoryMiB = version.MemoryMiB,
                 cpu = Millicores(version.CpuMillicores),
                 timeoutSeconds = version.TimeoutSeconds,
+                cronTimeoutSeconds = version.CronTimeoutSeconds,
                 minInstances = version.MinInstances,
                 maxInstances = version.MaxInstances,
                 concurrency = FunctionAggregate.ConcurrencyPerInstance,

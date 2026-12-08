@@ -45,7 +45,10 @@ public partial class Function : IAggregateRoot
     /// customer picks, and not the default size.
     public const int SidecarMemoryMiB = 128;
     public const int MinTimeoutSeconds = 15;
-    public const int MaxTimeoutSeconds = 300;
+    /// The URL's timeout: a call through Cloudflare is cut at about 100 seconds (titan-ops features/ovc-function/design.md#function-limits).
+    public const int MaxTimeoutSeconds = 60;
+    /// A cron run's own timeout, for a version with a schedule: no caller waits on it.
+    public const int MaxCronTimeoutSeconds = 300;
     public const int DefaultTimeoutSeconds = 30;
 
     // The tenant namespace's ResourceQuota and LimitRange the deploy command carries. Memory: every instance at the
@@ -167,10 +170,14 @@ public partial class Function : IAggregateRoot
         return null;
     }
 
-    /// 15 to 300 seconds (titan-ops features/ovc-function/design.md#function-limits): the timeout also bounds the pod start of a
-    /// cold call and of a cron run, so a value under that start time ends in 504 or DeadlineExceeded (15 is the least that passed on dev, not a guarantee).
+    /// 15 to 60 seconds (titan-ops features/ovc-function/design.md#function-limits): the timeout also bounds the pod start of a
+    /// cold call, so a value under that start time ends in 504 (15 is the least that passed on dev, not a guarantee).
     public static bool IsATimeout(int timeoutSeconds) =>
         timeoutSeconds >= MinTimeoutSeconds && timeoutSeconds <= MaxTimeoutSeconds;
+
+    /// 15 to 300 seconds: the same floor, since a cron run starts a pod too, and the ceiling of a run no caller waits on.
+    public static bool IsACronTimeout(int cronTimeoutSeconds) =>
+        cronTimeoutSeconds >= MinTimeoutSeconds && cronTimeoutSeconds <= MaxCronTimeoutSeconds;
 
     /// The zip's key in the function bucket (titan-ops features/ovc-function/design.md#code-storage). Known before the
     /// version exists: the upload writes the zip first.

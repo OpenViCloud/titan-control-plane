@@ -195,7 +195,7 @@ public class FunctionUploadHostTests(FunctionUploadHostTests.FunctionHostFactory
         Assert.Equal(["config"], form.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Order().ToArray());
         Assert.True(operation.GetProperty("requestBody").GetProperty("required").GetBoolean());
         JsonElement config = spec.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("UploadFunctionVersionConfig").GetProperty("properties");
-        Assert.Equal(["env", "fromVersionId", "handler", "maxInstances", "memoryMiB", "minInstances", "runtime", "schedule", "secrets", "timeoutSeconds"],
+        Assert.Equal(["cronTimeoutSeconds", "env", "fromVersionId", "handler", "maxInstances", "memoryMiB", "minInstances", "runtime", "schedule", "secrets", "timeoutSeconds"],
             config.EnumerateObject().Select(p => p.Name).Order().ToArray());
     }
 

@@ -34,6 +34,18 @@ public class UploadFunctionVersionConfigValidator : Validator<UploadFunctionVers
             .Must(FunctionAggregate.IsATimeout)
             .WithMessage($"'timeoutSeconds' is {FunctionAggregate.MinTimeoutSeconds} to {FunctionAggregate.MaxTimeoutSeconds}.")
             .When(x => x.TimeoutSeconds != null);
+        // A cron timeout stops the runs of a schedule; without one nothing would read it.
+        RuleFor(x => x.CronTimeoutSeconds!.Value)
+            .Must(FunctionAggregate.IsACronTimeout)
+            .WithMessage($"'cronTimeoutSeconds' is {FunctionAggregate.MinTimeoutSeconds} to {FunctionAggregate.MaxCronTimeoutSeconds}.")
+            .When(x => x.CronTimeoutSeconds != null);
+        RuleFor(x => x).Custom((config, context) =>
+        {
+            if (config.CronTimeoutSeconds != null && string.IsNullOrEmpty(config.Schedule))
+            {
+                context.AddFailure("cronTimeoutSeconds", "'cronTimeoutSeconds' needs a 'schedule'.");
+            }
+        });
         // The pair as it will be stored: an absent one is the default, so a lone 'minInstances' of 10 is refused too.
         RuleFor(x => x).Custom((config, context) =>
         {

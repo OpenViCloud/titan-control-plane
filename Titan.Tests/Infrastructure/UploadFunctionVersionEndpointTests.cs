@@ -130,6 +130,10 @@ public sealed class UploadFunctionVersionEndpointTests : IDisposable
     [InlineData("""{"runtime":"python3.15","memoryMiB":100}""")]
     [InlineData("""{"runtime":"python3.15","memoryMiB":128}""")]   // the size dropped from the catalog
     [InlineData("""{"runtime":"python3.15","timeoutSeconds":301}""")]
+    [InlineData("""{"runtime":"python3.15","timeoutSeconds":61}""")]   // the URL's timeout tops out at 60
+    [InlineData("""{"runtime":"python3.15","schedule":"*/5 * * * *","timeoutSeconds":61}""")]   // a schedule keeps the URL
+    [InlineData("""{"runtime":"python3.15","schedule":"*/5 * * * *","cronTimeoutSeconds":301}""")]
+    [InlineData("""{"runtime":"python3.15","cronTimeoutSeconds":120}""")]   // a cron timeout needs a schedule
     [InlineData("""{"runtime":"python3.15","timeoutSeconds":14}""")]
     [InlineData("""{"runtime":"python3.15","handler":"../main"}""")]
     [InlineData("""{"runtime":"python3.15","minInstances":5,"maxInstances":5}""")]  // the min equals the max
@@ -196,10 +200,12 @@ public sealed class UploadFunctionVersionEndpointTests : IDisposable
 
         var none = UploadFunctionVersionEndpoint.CommandOf(functionId, new UploadFunctionVersionConfig("python3.15", "main.handler", null, null), "/w/code.zip", "/w");
         var named = UploadFunctionVersionEndpoint.CommandOf(functionId,
-            new UploadFunctionVersionConfig("python3.15", "main.handler", 512, 60, MinInstances: 2, MaxInstances: 5), "/w/code.zip", "/w");
+            new UploadFunctionVersionConfig("python3.15", "main.handler", 512, 60, MinInstances: 2, MaxInstances: 5, Schedule: "*/5 * * * *", CronTimeoutSeconds: 120),
+            "/w/code.zip", "/w");
 
         Assert.Equal((256, 30, 0, 10, "/w/code.zip"), (none.MemoryMiB, none.TimeoutSeconds, none.MinInstances, none.MaxInstances, none.ZipPath));
-        Assert.Equal((512, 60, 2, 5), (named.MemoryMiB, named.TimeoutSeconds, named.MinInstances, named.MaxInstances));
+        Assert.Null(none.CronTimeoutSeconds);
+        Assert.Equal((512, 60, 2, 5, 120), (named.MemoryMiB, named.TimeoutSeconds, named.MinInstances, named.MaxInstances, named.CronTimeoutSeconds));
     }
 
     [Fact]
@@ -234,13 +240,18 @@ public sealed class UploadFunctionVersionEndpointTests : IDisposable
     [Theory]
     [InlineData(14, false)]
     [InlineData(15, true)]
-    [InlineData(300, true)]
-    [InlineData(301, false)]
-    public void TheTimeout_IsFrom15To300Seconds(int seconds, bool valid)
+    [InlineData(60, true)]
+    [InlineData(61, false)]
+    [InlineData(300, false)]
+    public void TheTimeout_IsFrom15To60Seconds_WithOrWithoutASchedule(int seconds, bool valid)
     {
-        var result = new UploadFunctionVersionConfigValidator().TestValidate(new UploadFunctionVersionConfig("python3.15", "main.handler", null, seconds));
+        foreach (string? schedule in new[] { null, "*/5 * * * *" })
+        {
+            var result = new UploadFunctionVersionConfigValidator().TestValidate(
+                new UploadFunctionVersionConfig("python3.15", "main.handler", null, seconds, Schedule: schedule));
 
-        Assert.Equal(valid, result.IsValid);
+            Assert.Equal(valid, result.IsValid);
+        }
     }
 
     [Fact]
@@ -248,7 +259,38 @@ public sealed class UploadFunctionVersionEndpointTests : IDisposable
     {
         var result = new UploadFunctionVersionConfigValidator().TestValidate(new UploadFunctionVersionConfig("python3.15", "main.handler", null, 14));
 
-        Assert.Contains(result.Errors, e => e.ErrorMessage == "'timeoutSeconds' is 15 to 300.");
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "'timeoutSeconds' is 15 to 60.");
+    }
+
+    [Theory]
+    [InlineData(14, false)]
+    [InlineData(15, true)]
+    [InlineData(300, true)]
+    [InlineData(301, false)]
+    public void TheCronTimeout_OfAVersionWithASchedule_IsFrom15To300Seconds(int seconds, bool valid)
+    {
+        var result = new UploadFunctionVersionConfigValidator().TestValidate(
+            new UploadFunctionVersionConfig("python3.15", "main.handler", null, null, Schedule: "*/5 * * * *", CronTimeoutSeconds: seconds));
+
+        Assert.Equal(valid, result.IsValid);
+    }
+
+    [Fact]
+    public void ACronTimeout_OfAVersionWithoutASchedule_IsRefused_AndSaysWhy()
+    {
+        var result = new UploadFunctionVersionConfigValidator().TestValidate(
+            new UploadFunctionVersionConfig("python3.15", "main.handler", null, null, CronTimeoutSeconds: 120));
+
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "'cronTimeoutSeconds' needs a 'schedule'.");
+    }
+
+    [Fact]
+    public void ACronTimeoutOutOfRange_SaysTheRange()
+    {
+        var result = new UploadFunctionVersionConfigValidator().TestValidate(
+            new UploadFunctionVersionConfig("python3.15", "main.handler", null, null, Schedule: "*/5 * * * *", CronTimeoutSeconds: 301));
+
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "'cronTimeoutSeconds' is 15 to 300.");
     }
 
     [Theory]
