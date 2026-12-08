@@ -1047,6 +1047,19 @@ public class ProviderCommandQueueTests
         Assert.Equal((3, 7), (payload.RootElement.GetProperty("minInstances").GetInt32(), payload.RootElement.GetProperty("maxInstances").GetInt32()));
     }
 
+    // The two timeouts reach the worker apart: the URL's and the cron runs' (titan-ops architecture/provider-and-worker.md#contract-changes).
+    [Fact]
+    public async Task FunctionDeploy_CarriesTheCronTimeoutApartFromTheUrlsTimeout()
+    {
+        Function function = TestFunctions.AFunction();
+        FunctionVersion version = function.AddVersion(TestFunctions.Spec(function, timeoutSeconds: 30, schedule: "*/5 * * * *", cronTimeoutSeconds: 120));
+
+        await Queue().EnqueueFunctionDeployAsync(function, version, Guid.NewGuid());
+
+        using JsonDocument payload = JsonDocument.Parse(Assert.Single(_repo.Rows).Payload);
+        Assert.Equal((30, 120), (payload.RootElement.GetProperty("timeoutSeconds").GetInt32(), payload.RootElement.GetProperty("cronTimeoutSeconds").GetInt32()));
+    }
+
     // Every value the worker applies (titan-ops features/ovc-function/design.md#function-limits): the version's image,
     // handler and size, CPU in proportion to memory, and the tenant namespace's quota and limits.
     [Fact]

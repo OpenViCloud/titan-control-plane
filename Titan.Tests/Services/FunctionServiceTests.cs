@@ -966,6 +966,17 @@ public class FunctionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Upload_CarriesTheCronTimeout_ToTheVersion_AndAnAbsentOneIsTheTimeout()
+    {
+        Function function = Seed();
+
+        await Upload().HandleAsync(UploadOf(function) with { Schedule = "*/5 * * * *", CronTimeoutSeconds = 120 });
+        await Upload().HandleAsync(UploadOf(function) with { Schedule = "*/5 * * * *" });
+
+        Assert.Equal([(30, 120), (30, 30)], function.Versions.OrderBy(v => v.Number).Select(v => (v.TimeoutSeconds, v.CronTimeoutSeconds)));
+    }
+
+    [Fact]
     public async Task Versions_CarryTheirMinAndMaxInstances()
     {
         Function function = Seed();
@@ -1295,6 +1306,17 @@ public class FunctionServiceTests : IDisposable
         var e = await Assert.ThrowsAsync<NotFoundException>(() => handler.HandleAsync(new GetFunctionQuery(foreign.Id)));
 
         Assert.Equal("FUNCTION_NOT_FOUND", e.Code);
+    }
+
+    [Fact]
+    public void AVersionResult_ShowsTheUrlsTimeoutAndTheCronTimeoutApart()
+    {
+        Function function = TestFunctions.AFunction();
+        FunctionVersion version = function.AddVersion(TestFunctions.Spec(function, timeoutSeconds: 30, schedule: "*/5 * * * *", cronTimeoutSeconds: 120));
+
+        FunctionVersionQueryResult result = FunctionVersionQueryResult.From(version);
+
+        Assert.Equal((30, 120), (result.TimeoutSeconds, result.CronTimeoutSeconds));
     }
 
     [Fact]
