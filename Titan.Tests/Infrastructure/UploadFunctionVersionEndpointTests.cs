@@ -245,9 +245,13 @@ public sealed class UploadFunctionVersionEndpointTests : IDisposable
     [InlineData(300, false)]
     public void TheTimeout_IsFrom15To60Seconds_WithOrWithoutASchedule(int seconds, bool valid)
     {
-        var result = new UploadFunctionVersionConfigValidator().TestValidate(new UploadFunctionVersionConfig("python3.15", "main.handler", null, seconds));
+        foreach (string? schedule in new[] { null, "*/5 * * * *" })
+        {
+            var result = new UploadFunctionVersionConfigValidator().TestValidate(
+                new UploadFunctionVersionConfig("python3.15", "main.handler", null, seconds, Schedule: schedule));
 
-        Assert.Equal(valid, result.IsValid);
+            Assert.Equal(valid, result.IsValid);
+        }
     }
 
     [Fact]

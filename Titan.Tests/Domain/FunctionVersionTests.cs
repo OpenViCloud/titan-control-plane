@@ -229,8 +229,8 @@ public class FunctionVersionTests
         Assert.Null(Function.BilledSizeOf(2049));
     }
 
-    // The URL's timeout: a call through Cloudflare is cut at about 100 seconds, so a version above 60 would answer 524
-    // while the code ran and was billed (titan-ops features/ovc-function/design.md#function-limits).
+    // The URL's timeout: a call through Cloudflare is cut at about 100 seconds and answers 524 while the code ran and was
+    // billed; 60 keeps a margin below it (titan-ops features/ovc-function/design.md#function-limits).
     [Theory]
     [InlineData(15, true)]
     [InlineData(60, true)]
