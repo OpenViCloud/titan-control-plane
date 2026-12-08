@@ -22,6 +22,9 @@ namespace Titan.Infrastructure.Migrations
                 type: "integer",
                 nullable: false,
                 defaultValue: 0);
+
+            migrationBuilder.Sql("UPDATE core.function_versions SET cron_timeout_seconds = timeout_seconds;");
+            migrationBuilder.Sql("ALTER TABLE core.function_versions ALTER COLUMN cron_timeout_seconds DROP DEFAULT;");
         }
 
         /// <inheritdoc />
