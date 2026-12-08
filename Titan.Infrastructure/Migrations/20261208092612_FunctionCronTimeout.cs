@@ -7,8 +7,8 @@ namespace Titan.Infrastructure.Migrations
     /// <summary>
     /// The timeout of a version's cron runs (titan-ops features/ovc-function/design.md#function-limits): every version
     /// before this had one timeout for both triggers, so each takes its own as the cron timeout and a deploy again changes
-    /// nothing for its runs. The scaffold's default 0 would leave a 0 for any later row, which is no valid timeout, so it is dropped once the rows are written:
-    /// the schema keeps none, as the model.
+    /// nothing for its runs. The scaffold's default 0 only fills the rows that existed, which the UPDATE rewrites; it is
+    /// dropped after, so the schema keeps none, as the model.
     /// </summary>
     public partial class FunctionCronTimeout : Migration
     {
