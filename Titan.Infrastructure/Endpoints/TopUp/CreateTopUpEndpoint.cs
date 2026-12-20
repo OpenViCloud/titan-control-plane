@@ -11,8 +11,13 @@ namespace Titan.Infrastructure.Endpoints.TopUp;
 // or the SePay webhook).
 public class RequestTopUpValidator : Validator<RequestTopUpCommand>
 {
+    // Whole VND that fits a long: the handler casts to long (titan-ops architecture/money-and-wallet.md#money-is-long-vnd),
+    // which would cut 1000.9 to 1000 and turn 0.5 into a 0 the aggregate throws on.
     public RequestTopUpValidator() =>
-        RuleFor(x => x.Amount).GreaterThan(0).WithMessage("Top-up amount must be greater than 0.");
+        RuleFor(x => x.Amount)
+            .GreaterThan(0).WithMessage("Top-up amount must be greater than 0.")
+            .Must(amount => amount == decimal.Truncate(amount)).WithMessage("Top-up amount must be a whole number of VND.")
+            .Must(amount => amount <= long.MaxValue).WithMessage("Top-up amount is too large.");
 }
 
 public class CreateTopUpEndpoint(RequestTopUpCommandHandler handler)
