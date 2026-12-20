@@ -32,8 +32,10 @@ public class UpdateDebtCeilingValidator : Validator<UpdateDebtCeilingRequest>
     public UpdateDebtCeilingValidator()
     {
         // The domain guards this too (INVALID_DEBT_CEILING); this is the 400 that keeps a typo out of the domain.
+        // Whole VND that fits a long, as the handler casts to long (titan-ops architecture/money-and-wallet.md#money-is-long-vnd).
         RuleFor(x => x.DebtCeiling)
-            .GreaterThanOrEqualTo(0m)
-            .WithMessage("debtCeiling must be non-negative");
+            .GreaterThanOrEqualTo(0m).WithMessage("debtCeiling must be non-negative")
+            .Must(ceiling => ceiling == decimal.Truncate(ceiling)).WithMessage("debtCeiling must be a whole number of VND")
+            .Must(ceiling => ceiling <= long.MaxValue).WithMessage("debtCeiling is too large");
     }
 }
