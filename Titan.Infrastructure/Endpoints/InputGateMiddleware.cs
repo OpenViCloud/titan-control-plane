@@ -1,10 +1,12 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Net.Http.Headers;
 using Titan.Application.Exceptions;
 
 namespace Titan.Infrastructure.Endpoints;
 
-/// Runs InputGate over every text a /v1 request carries: route values, query, Idempotency-Key and JSON body, before the
+/// Runs InputGate over the text of a /v1 request: route values, query, Idempotency-Key and JSON body, before the
 /// endpoint or IdempotencyMiddleware reads any of it (titan-ops architecture/http-contract.md#input-gate). It reads the raw
 /// body, so a field added to a request is checked without anyone naming it; an endpoint names its exceptions with FreeText.
 /// /internal is outside: the payment webhook's text comes from a bank, and refusing it loses a payment.
@@ -84,6 +86,15 @@ public sealed class InputGateMiddleware(RequestDelegate next)
 
     private static async Task<string?> RefusalOfTheBodyAsync(HttpRequest request, List<string> freeText, CancellationToken ct)
     {
+        if (request.HttpContext.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == false)
+        {
+            return null;
+        }
+        // The binder decodes by the declared charset and the gate reads UTF-8, so another one would show them different text.
+        if (request.HasJsonContentType() && !IsUtf8(request.ContentType))
+        {
+            return "The body must be UTF-8.";
+        }
         request.EnableBuffering();
         try
         {
@@ -100,5 +111,11 @@ public sealed class InputGateMiddleware(RequestDelegate next)
         {
             request.Body.Seek(0, SeekOrigin.Begin);
         }
+    }
+
+    private static bool IsUtf8(string? contentType)
+    {
+        string charset = MediaTypeHeaderValue.Parse(contentType).Charset.ToString().Trim('"');
+        return charset.Length == 0 || charset.Equals("utf-8", StringComparison.OrdinalIgnoreCase);
     }
 }

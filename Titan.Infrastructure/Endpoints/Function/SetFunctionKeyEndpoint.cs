@@ -18,7 +18,7 @@ public class SetFunctionKeyEndpoint(SetFunctionKeyCommandHandler handler)
     public override void Configure()
     {
         Post("v1/tenant/functions/{functionId:guid}/key");
-        Options(b => b.WithMetadata(new FreeText("key", "random text of a fixed shape")));
+        Options(b => b.WithMetadata(new FreeText("key", "random text of a fixed shape, stored as a hash")));
         Description(b => b.ClearDefaultProduces(200).Produces<SetFunctionKeyCommandResult>(201, "application/json"));
     }
 

@@ -19,7 +19,7 @@ public class IdempotencyMiddleware(IIdempotencyService idempotency, IOptions<Ide
 
     public async Task InvokeAsync(HttpContext context, RequestDelegate next)
     {
-        // A create without a key is refused before anything runs (titan-ops architecture/http-contract.md#idempotency-key);
+        // A create without a key is refused before the endpoint runs (titan-ops architecture/http-contract.md#idempotency-key);
         // for every other request the key is optional.
         bool endpointRequiresKey = RequiresKey(context);
         bool keyIsMissing = string.IsNullOrWhiteSpace(context.Request.Headers[HeaderName]);

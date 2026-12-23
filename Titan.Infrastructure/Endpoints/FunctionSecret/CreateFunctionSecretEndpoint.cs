@@ -14,7 +14,7 @@ public class CreateFunctionSecretEndpoint(CreateFunctionSecretCommandHandler han
     public override void Configure()
     {
         Post("v1/tenant/function-secrets");
-        Options(b => b.WithMetadata(new FreeText("value", "stored encrypted, read by the function only")));
+        Options(b => b.WithMetadata(new FreeText("value", "stored encrypted, returned by no /v1 route")));
         Description(b => b.ClearDefaultProduces(200).Produces<CreateFunctionSecretCommandResult>(201, "application/json"));
     }
 

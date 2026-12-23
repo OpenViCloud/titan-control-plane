@@ -31,7 +31,8 @@ public class UploadFunctionVersionEndpoint(UploadFunctionVersionCommandHandler h
     // The config is a few fields and at most 8 KiB of environment (Function.MaxConfigBytes); a larger part is not one.
     private const int MaxConfigBytes = 64 * 1024;
 
-    private static readonly FreeText EnvIsFreeText = new("env", "values of the customer's own function, such as a connection string");
+    private static readonly FreeText EnvIsFreeText = new("env",
+        "accepted risk: stored as sent and returned to the tenant as JSON; a connection string needs these characters");
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 

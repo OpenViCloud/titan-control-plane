@@ -5,7 +5,8 @@ namespace Titan.Domain.Aggregates.Volume;
 
 public partial class Volume : IAggregateRoot
 {
-    /// A volume's name: 1 to 100 characters, not blank, any characters. The validators read it.
+    /// A volume's name: 1 to 100 characters, not blank, any characters here; /v1 refuses some before
+    /// (titan-ops architecture/http-contract.md#input-gate). The validators read it.
     public const int NameMaxLength = 100;
 
     public Guid Id { get; private set; }

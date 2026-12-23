@@ -80,6 +80,26 @@ public class InputGateMiddlewareTests
         Assert.Equal("<a/>", await BodySeenByTheEndpointAsync(Request("/v1/tenant/vms", "<a/>", "application/xml")));
     }
 
+    // The binder decodes by the declared charset and the gate reads UTF-8: under another one they would see different text.
+    [Theory]
+    [InlineData("application/json; charset=iso-8859-1", false)]
+    [InlineData("application/json; charset=utf-7", false)]
+    [InlineData("application/json; charset=\"UTF-8\"", true)]
+    public async Task AJsonBodyInAnotherCharset_IsRefused(string contentType, bool passes)
+    {
+        const string body = """{"name":"web-01"}""";
+        DefaultHttpContext request = Request("/v1/tenant/vms", body, contentType);
+
+        if (passes)
+        {
+            Assert.Equal(body, await BodySeenByTheEndpointAsync(request));
+        }
+        else
+        {
+            await AssertRefusedAsync(request);
+        }
+    }
+
     // The binder reads form fields into a request, and the gate reads only JSON.
     [Theory]
     [InlineData("multipart/form-data; boundary=x")]

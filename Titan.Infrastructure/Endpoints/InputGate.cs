@@ -23,32 +23,59 @@ public static class InputGate
 
     /// The first refusal among every string and field name of a JSON body, or null. A field of freeText, at the top level
     /// only and with everything under it, takes any text but a NUL; the field names under it are checked as elsewhere.
-    public static string? RefusalOf(JsonElement body, IReadOnlyCollection<string> freeText) =>
-        RefusalOf(body, path: "", freeText, isFreeText: false);
+    public static string? RefusalOf(JsonElement body, IReadOnlyCollection<string> freeText)
+    {
+        Refusal? refusal = FindRefusal(body, freeText, isTopLevel: true, isFreeText: false);
+        if (refusal == null)
+        {
+            return null;
+        }
+        return refusal.Path == null ? $"A field name {refusal.Reason}" : $"'{refusal.Path}' {refusal.Reason}";
+    }
 
     /// A free-text value: PostgreSQL stores no NUL in a text column.
-    public static string? RefusalOfFreeText(string field, string value) =>
-        value.Contains('\0') ? $"'{field}' must not contain a NUL character." : null;
+    public static string? RefusalOfFreeText(string field, string value)
+    {
+        string? reason = ReasonToRefuseFreeText(value);
+        return reason == null ? null : $"'{field}' {reason}";
+    }
 
-    private static string? RefusalOf(JsonElement element, string path, IReadOnlyCollection<string> freeText, bool isFreeText)
+    // Path leads from the element that was asked to the refused value; null when a field name is refused, which is not repeated.
+    private sealed record Refusal(string? Path, string Reason)
+    {
+        public Refusal Under(string parent)
+        {
+            if (Path == null)
+            {
+                return this;
+            }
+            string separator = Path.Length == 0 || Path[0] == '[' ? "" : ".";
+            return this with { Path = parent + separator + Path };
+        }
+    }
+
+    // The path is built on the way back from a refusal: built on the way down, it costs the length of a field name for every
+    // item under it, and the caller chooses both.
+    private static Refusal? FindRefusal(JsonElement element, IReadOnlyCollection<string> freeText, bool isTopLevel, bool isFreeText)
     {
         switch (element.ValueKind)
         {
             case JsonValueKind.String:
                 if (!TryRead(element.GetString, out string value))
                 {
-                    return $"'{path}' is not valid Unicode text.";
+                    return new Refusal("", "is not valid Unicode text.");
                 }
-                return isFreeText ? RefusalOfFreeText(path, value) : RefusalOf(path, value);
+                string? reasonOfValue = isFreeText ? ReasonToRefuseFreeText(value) : ReasonToRefuse(value);
+                return reasonOfValue == null ? null : new Refusal("", reasonOfValue);
 
             case JsonValueKind.Array:
                 int index = 0;
                 foreach (JsonElement item in element.EnumerateArray())
                 {
-                    string? refusal = RefusalOf(item, $"{path}[{index}]", freeText, isFreeText);
+                    Refusal? refusal = FindRefusal(item, freeText, isTopLevel: false, isFreeText);
                     if (refusal != null)
                     {
-                        return refusal;
+                        return refusal.Under($"[{index}]");
                     }
                     index++;
                 }
@@ -59,20 +86,19 @@ public static class InputGate
                 {
                     if (!TryRead(() => property.Name, out string name))
                     {
-                        return "A field name is not valid Unicode text.";
+                        return new Refusal(null, "is not valid Unicode text.");
                     }
-                    string? reason = ReasonToRefuse(name);
-                    if (reason != null)
+                    string? reasonOfName = ReasonToRefuse(name);
+                    if (reasonOfName != null)
                     {
-                        return $"A field name {reason}";
+                        return new Refusal(null, reasonOfName);
                     }
-                    bool isTopLevel = path.Length == 0;
                     // The binder matches field names in any case, so the exemption does too.
                     bool fieldIsFreeText = isFreeText || (isTopLevel && freeText.Contains(name, StringComparer.OrdinalIgnoreCase));
-                    string? refusal = RefusalOf(property.Value, isTopLevel ? name : $"{path}.{name}", freeText, fieldIsFreeText);
+                    Refusal? refusal = FindRefusal(property.Value, freeText, isTopLevel: false, fieldIsFreeText);
                     if (refusal != null)
                     {
-                        return refusal;
+                        return refusal.Under(name);
                     }
                 }
                 return null;
@@ -96,6 +122,9 @@ public static class InputGate
             return false;
         }
     }
+
+    private static string? ReasonToRefuseFreeText(string text) =>
+        text.Contains('\0') ? "must not contain a NUL character." : null;
 
     private static string? ReasonToRefuse(string text)
     {

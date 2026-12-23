@@ -128,15 +128,29 @@ public class InputGateHostTests(FunctionUploadHostTests.FunctionHostFactory fact
         Assert.DoesNotContain(name, names);
     }
 
-    // The four 500s measured on dev on 2026-12-23: NUL reached PostgreSQL.
+    // A NUL reached PostgreSQL before the gate and came back as a 500.
     [Fact]
-    public async Task ANul_InAnyField_Is400()
+    public async Task ANul_InAPlainOrAFreeTextField_Is400()
     {
         HttpClient client = await TenantClientAsync();
         var volume = new { name = "data", volumeOfferingId = "ssd\0", clusterId = "c", sizeGb = 1 };
 
         await AssertRefusedAsync(await client.SendAsync(Post("/v1/tenant/volumes", volume)), "\0");
         await AssertRefusedAsync(await client.SendAsync(Post("/v1/tenant/ssh-keys", new { name = "k", publicKey = "ssh-ed25519 A\0" })), "\0");
+    }
+
+    // The JSON reader's own sentence names .NET types and positions.
+    [Fact]
+    public async Task AValueOfTheWrongType_NamesTheField_AndNoInternalType()
+    {
+        HttpClient client = await TenantClientAsync();
+
+        HttpResponseMessage response = await client.SendAsync(Post("/v1/tenant/api-tokens", new { name = 5 }));
+
+        await AssertRefusedAsync(response, "System.");
+        string answer = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("LineNumber", answer, StringComparison.Ordinal);
+        Assert.Contains("name", answer, StringComparison.Ordinal);
     }
 
     // A NUL in a path is the web server's own 400, before any of this code.

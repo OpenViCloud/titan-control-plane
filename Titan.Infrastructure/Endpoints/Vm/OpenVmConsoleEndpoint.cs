@@ -38,7 +38,7 @@ public class OpenVmConsoleEndpoint(
     public override void Configure()
     {
         Get("v1/tenant/vms/{vmId:guid}/console");
-        Options(b => b.WithMetadata(new FreeText("ticket", "random text of a fixed shape")));
+        Options(b => b.WithMetadata(new FreeText("ticket", "random text of a fixed shape, stored as a hash")));
         AllowAnonymous(); // the ticket in the query authenticates the request, below
         Options(x => x.ExcludeFromDescription());
     }

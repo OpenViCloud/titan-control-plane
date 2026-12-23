@@ -118,11 +118,28 @@ public class InputGateTests
         using JsonDocument otherCase = JsonDocument.Parse("""{"USERDATA":"a;b"}""");
         using JsonDocument nul = JsonDocument.Parse("""{"userData":"a\u0000b"}""");
         using JsonDocument nested = JsonDocument.Parse("""{"x":{"userData":"a;b"}}""");
+        using JsonDocument underNoName = JsonDocument.Parse("""{"":{"userData":"a;b"}}""");
 
         Assert.Null(InputGate.RefusalOf(script.RootElement, ["userData"]));
         Assert.Null(InputGate.RefusalOf(values.RootElement, ["env"]));
         Assert.Null(InputGate.RefusalOf(otherCase.RootElement, ["userData"])); // the binder ignores case as well
         Assert.NotNull(InputGate.RefusalOf(nul.RootElement, ["userData"]));
         Assert.NotNull(InputGate.RefusalOf(nested.RootElement, ["userData"]));
+        Assert.NotNull(InputGate.RefusalOf(underNoName.RootElement, ["userData"]));
+    }
+
+    // The caller chooses both the length of a field name and the number of items under it, so the two must not multiply.
+    [Fact]
+    public void ALongFieldNameOverManyItems_CostsNoMoreThanItsBody()
+    {
+        using JsonDocument body = JsonDocument.Parse(
+            $$"""{"{{new string('a', 100_000)}}":[{{string.Join(',', Enumerable.Repeat("0", 10_000))}}]}""");
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        string? refusal = InputGate.RefusalOf(body.RootElement, []);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Null(refusal);
+        Assert.True(allocated < 10_000_000, $"{allocated} bytes for a body of 120 KB");
     }
 }
