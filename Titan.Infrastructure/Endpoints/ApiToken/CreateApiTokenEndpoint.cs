@@ -1,4 +1,5 @@
 using ApiTokenSecret = Titan.Domain.Aggregates.ApiToken.ApiTokenSecret;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using FastEndpoints;
 using FluentValidation;
@@ -42,6 +43,7 @@ public class CreateApiTokenEndpoint(CreateApiTokenCommandHandler handler)
     public override void Configure()
     {
         Post("v1/tenant/api-tokens");
+        Options(b => b.WithMetadata(new FreeText("token", "random text of a fixed shape, stored as a hash")));
         Description(b => b.ClearDefaultProduces(200).Produces<CreateApiTokenCommandResult>(201, "application/json"));
     }
 

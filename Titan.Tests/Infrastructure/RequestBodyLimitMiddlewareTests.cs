@@ -65,7 +65,7 @@ public class RequestBodyLimitMiddlewareTests
             new RequestBodyLimitMiddleware(_ => { called = true; return Task.CompletedTask; }).InvokeAsync(context));
 
         Assert.False(called);
-        Assert.Equal(new ErrorStatus(413, Code), ErrorStatus.For(e));
+        Assert.Equal(new ErrorStatus(413, Code, e.Message), ErrorStatus.For(e));
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public class RequestBodyLimitMiddlewareTests
             new RequestBodyLimitMiddleware(_ => throw new BadHttpRequestException("Request body too large.", StatusCodes.Status413PayloadTooLarge))
                 .InvokeAsync(context));
 
-        Assert.Equal(new ErrorStatus(413, Code), ErrorStatus.For(e));
+        Assert.Equal(new ErrorStatus(413, Code, e.Message), ErrorStatus.For(e));
     }
 
     [Fact]

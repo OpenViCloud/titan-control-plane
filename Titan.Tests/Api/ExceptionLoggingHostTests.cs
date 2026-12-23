@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -44,6 +45,14 @@ public class ExceptionLoggingHostTests
         HttpResponseMessage response = await GetLeaseAsync(factory.CreateClient());
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        // The answer says nothing of the cause; the code in it finds the log line that does
+        // (titan-ops architecture/http-contract.md#error-envelope).
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("INTERNAL_ERROR", body.RootElement.GetProperty("code").GetString());
+        string title = body.RootElement.GetProperty("title").GetString()!;
+        Match lookup = Regex.Match(title, @"^Something went wrong on our side\. Quote ([A-Za-z0-9:]+) if you contact us\.$");
+        Assert.True(lookup.Success, title);
+        Assert.Contains(factory.Logs, log => log.Message.StartsWith("Unhandled exception") && log.Message.Contains(lookup.Groups[1].Value));
         List<CapturedLog> errors = factory.Logs
             .Where(log => log.Level >= LogLevel.Error && Chain(log.Exception).Contains(nameof(NpgsqlException)))
             .ToList();

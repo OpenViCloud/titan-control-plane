@@ -1,5 +1,6 @@
 using FastEndpoints;
 using FluentValidation;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Titan.Application.Commands.Compute.FunctionSecret;
 using Titan.Application.Commands.Compute.FunctionSecret.Contracts;
@@ -15,6 +16,7 @@ public class AddFunctionSecretVersionEndpoint(AddFunctionSecretVersionCommandHan
     public override void Configure()
     {
         Post("v1/tenant/function-secrets/{name}/versions");
+        Options(b => b.WithMetadata(new FreeText("value", "stored encrypted, returned by no /v1 route")));
         Description(b => b.ClearDefaultProduces(200).Produces<AddFunctionSecretVersionCommandResult>(201, "application/json"));
     }
 

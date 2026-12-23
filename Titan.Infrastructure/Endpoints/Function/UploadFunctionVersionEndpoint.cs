@@ -31,13 +31,16 @@ public class UploadFunctionVersionEndpoint(UploadFunctionVersionCommandHandler h
     // The config is a few fields and at most 8 KiB of environment (Function.MaxConfigBytes); a larger part is not one.
     private const int MaxConfigBytes = 64 * 1024;
 
+    private static readonly FreeText EnvIsFreeText = new("env",
+        "accepted risk: stored as sent and returned to the tenant as JSON; a connection string needs these characters");
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public override void Configure()
     {
         Post("v1/tenant/functions/{functionId:guid}/versions");
         AllowFileUploads(dontAutoBindFormData: true);
-        Options(b => b.WithMetadata(new RequestBodyLimit(MaxBodyBytes, TooLargeCode)));
+        Options(b => b.WithMetadata(new RequestBodyLimit(MaxBodyBytes, TooLargeCode), new GatesItsOwnForm(), EnvIsFreeText));
         Description(b => b.ClearDefaultProduces(200).Produces<UploadFunctionVersionCommandResult>(201, "application/json"));
     }
 
@@ -141,7 +144,14 @@ public class UploadFunctionVersionEndpoint(UploadFunctionVersionCommandHandler h
         UploadFunctionVersionConfig? config;
         try
         {
-            config = JsonSerializer.Deserialize<UploadFunctionVersionConfig>(json, Json);
+            // InputGateMiddleware reads no form.
+            using JsonDocument document = JsonDocument.Parse(json);
+            string? refusal = InputGate.RefusalOf(document.RootElement, [EnvIsFreeText.Field]);
+            if (refusal != null)
+            {
+                throw Invalid(refusal);
+            }
+            config = document.Deserialize<UploadFunctionVersionConfig>(Json);
         }
         catch (JsonException)
         {

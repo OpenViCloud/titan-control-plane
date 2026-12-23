@@ -49,7 +49,8 @@ public class LoadBalancerDbTests(PostgresFixture pg)
 
         var ex = await Assert.ThrowsAsync<DbUpdateException>(() => SaveAsync(NewLoadBalancer(tenant, networkId, 1, vm)));
 
-        Assert.Equal(new ErrorStatus(409, ErrorStatus.LoadBalancerVipConflictCode), ErrorStatus.For(ex));
+        ErrorStatus error = ErrorStatus.For(ex);
+        Assert.Equal((409, ErrorStatus.LoadBalancerVipConflictCode), (error.Status, error.Code));
     }
 
     [Fact]

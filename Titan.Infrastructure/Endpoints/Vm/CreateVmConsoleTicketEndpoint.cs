@@ -1,4 +1,5 @@
 using FastEndpoints;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using FluentValidation;
 using Titan.Application.Abstractions;
@@ -35,6 +36,7 @@ public class CreateVmConsoleTicketEndpoint(
     public override void Configure()
     {
         Post("v1/tenant/vms/{vmId:guid}/console-tickets");
+        Options(b => b.WithMetadata(new FreeText("ticket", "random text of a fixed shape, stored as a hash")));
         Description(b => b.ClearDefaultProduces(200).Produces(204));
     }
 

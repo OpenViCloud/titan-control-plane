@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Titan.Infrastructure.Auth;
 using FastEndpoints;
@@ -13,6 +14,8 @@ public class CreateVmEndpoint(CreateVmCommandHandler handler)
     public override void Configure()
     {
         Post("v1/tenant/vms");
+        Options(b => b.WithMetadata(new FreeText("userData", "a script that runs only inside the VM of the customer who wrote it"),
+            new FreeText("consolePassword", "reaches the VM as a hash")));
         Description(b => b.ClearDefaultProduces(200).Produces<CreateVmCommandResult>(202, "application/json"));
     }
 

@@ -5,7 +5,7 @@ using Titan.Application.Exceptions;
 namespace Titan.Infrastructure.Endpoints;
 
 /// Applies a route's RequestBodyLimit (titan-ops features/ovc-function/design.md#code-storage). Runs before
-/// IdempotencyMiddleware, the first reader of a body, so the limit is in place before any byte is read.
+/// InputGateMiddleware and IdempotencyMiddleware, the readers of a body, so the limit is in place before any byte is read.
 public sealed class RequestBodyLimitMiddleware(RequestDelegate next)
 {
     public async Task InvokeAsync(HttpContext context)

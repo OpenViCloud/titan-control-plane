@@ -6,34 +6,39 @@ using Titan.Application.Exceptions;
 
 namespace Titan.Infrastructure.Endpoints;
 
-/// The status and code of the error body { status, title, code } for an exception that reached the host.
-public record ErrorStatus(int Status, string Code)
+/// The error body { status, title, code } for an exception that reached the host. Only an exception of Titan's own lends
+/// its message to the title; the database's or the framework's stays in the log
+/// (titan-ops architecture/http-contract.md#error-envelope).
+public record ErrorStatus(int Status, string Code, string Title)
 {
     public const string InternalErrorCode = "INTERNAL_ERROR";
+    private const string InternalErrorTitle = "Something went wrong on our side.";
 
     /// Two identical requests at the same instant both enqueue the same provider command key; the second commit hits
     /// the unique index (titan-ops architecture/provider-and-worker.md#provider-command-key). The first request did the work.
     public const string RequestInProgressCode = "REQUEST_IN_PROGRESS";
+    private const string RequestInProgressTitle = "The same request is already being processed.";
     public const string ProviderCommandKeyIndex = "IX_provider_commands_key";
 
     /// Two load balancer creates on one network picked the same free VIP at the same instant
     /// (titan-ops features/load-balancer/design.md#vip-in-network-64). Asking again picks another.
     public const string LoadBalancerVipConflictCode = "LOAD_BALANCER_VIP_CONFLICT";
+    private const string LoadBalancerVipConflictTitle = "Another load balancer took the same address at the same moment. Try again.";
 
     public static ErrorStatus For(Exception? ex) => ex switch
     {
-        NotFoundException e            => new ErrorStatus(404, e.Code),
-        ConflictException e            => new ErrorStatus(409, e.Code),
-        ConcurrencyConflictException e => new ErrorStatus(409, e.Code),
-        BusinessException e            => new ErrorStatus(422, e.Code),
-        ForbiddenException e           => new ErrorStatus(403, e.Code),
-        BadRequestException e          => new ErrorStatus(400, e.Code),
-        PayloadTooLargeException e     => new ErrorStatus(413, e.Code),
-        ServiceUnavailableException e  => new ErrorStatus(503, e.Code),
-        DbUpdateConcurrencyException e when TouchesAProviderCommand(e) => new ErrorStatus(409, RequestInProgressCode),
-        DbUpdateException e when IsProviderCommandKeyClash(e) => new ErrorStatus(409, RequestInProgressCode),
-        DbUpdateException e when IsUniqueViolationOf(e, Persistence.LoadBalancerConfiguration.VipIndexName) => new ErrorStatus(409, LoadBalancerVipConflictCode),
-        _                              => new ErrorStatus(500, InternalErrorCode)
+        NotFoundException e            => new ErrorStatus(404, e.Code, e.Message),
+        ConflictException e            => new ErrorStatus(409, e.Code, e.Message),
+        ConcurrencyConflictException e => new ErrorStatus(409, e.Code, e.Message),
+        BusinessException e            => new ErrorStatus(422, e.Code, e.Message),
+        ForbiddenException e           => new ErrorStatus(403, e.Code, e.Message),
+        BadRequestException e          => new ErrorStatus(400, e.Code, e.Message),
+        PayloadTooLargeException e     => new ErrorStatus(413, e.Code, e.Message),
+        ServiceUnavailableException e  => new ErrorStatus(503, e.Code, e.Message),
+        DbUpdateConcurrencyException e when TouchesAProviderCommand(e) => new ErrorStatus(409, RequestInProgressCode, RequestInProgressTitle),
+        DbUpdateException e when IsProviderCommandKeyClash(e) => new ErrorStatus(409, RequestInProgressCode, RequestInProgressTitle),
+        DbUpdateException e when IsUniqueViolationOf(e, Persistence.LoadBalancerConfiguration.VipIndexName) => new ErrorStatus(409, LoadBalancerVipConflictCode, LoadBalancerVipConflictTitle),
+        _                              => new ErrorStatus(500, InternalErrorCode, InternalErrorTitle)
     };
 
     // Two identical repeats at once both reopen the same Failed row (a backup of the day): the version token lets one
