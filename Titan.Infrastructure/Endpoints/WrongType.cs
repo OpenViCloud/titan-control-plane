@@ -10,6 +10,6 @@ public static class WrongType
             ? "The body is empty or is not a JSON object with the fields this route takes."
             : $"The value at '{path}' is not of the type this field takes.";
 
-    /// name is a query or route parameter.
+    /// name is a query parameter that the request type declares.
     public static string OfParameter(string name) => $"The value of '{name}' is not of the type this parameter takes.";
 }
