@@ -1,6 +1,7 @@
 using System.Net.WebSockets;
 using System.Security.Claims;
 using FastEndpoints;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Titan.Application.Commands.Compute.Vm;
@@ -37,6 +38,7 @@ public class OpenVmConsoleEndpoint(
     public override void Configure()
     {
         Get("v1/tenant/vms/{vmId:guid}/console");
+        Options(b => b.WithMetadata(new FreeText("ticket", "random text of a fixed shape")));
         AllowAnonymous(); // the ticket in the query authenticates the request, below
         Options(x => x.ExcludeFromDescription());
     }

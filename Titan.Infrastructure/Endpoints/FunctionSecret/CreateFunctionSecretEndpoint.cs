@@ -1,4 +1,5 @@
 using FastEndpoints;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Titan.Application.Commands.Compute.FunctionSecret;
 using Titan.Application.Commands.Compute.FunctionSecret.Contracts;
@@ -13,6 +14,7 @@ public class CreateFunctionSecretEndpoint(CreateFunctionSecretCommandHandler han
     public override void Configure()
     {
         Post("v1/tenant/function-secrets");
+        Options(b => b.WithMetadata(new FreeText("value", "stored encrypted, read by the function only")));
         Description(b => b.ClearDefaultProduces(200).Produces<CreateFunctionSecretCommandResult>(201, "application/json"));
     }
 

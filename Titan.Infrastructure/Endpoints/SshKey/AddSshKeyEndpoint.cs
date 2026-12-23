@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using FastEndpoints;
 using FluentValidation;
@@ -45,6 +46,7 @@ public class AddSshKeyEndpoint(AddSshKeyCommandHandler handler)
     public override void Configure()
     {
         Post("v1/tenant/ssh-keys");
+        Options(b => b.WithMetadata(new FreeText("publicKey", "base64; the key is parsed and written again from its bytes")));
         Description(b => b.ClearDefaultProduces(200).Produces<AddSshKeyCommandResult>(201, "application/json"));
     }
 

@@ -189,6 +189,10 @@ Khoá lệnh = chuỗi id workflow cũ, trừ VM, volume, volume snapshot, netwo
 - Tên: VM 1–64 chữ, số, `-`, bắt đầu bằng chữ hoặc số (RFC 952 hostname); volume và snapshot 1–100, không chỉ khoảng trắng; load balancer và function 1–100 chữ, số, `-`, `_`, bắt đầu bằng chữ hoặc số. Function: bộ nhớ một trong bốn cỡ 256/512/1024/2048 MiB, timeout của URL 15–60 giây và `cronTimeoutSeconds` 15–300 giây, chỉ nhận khi có `schedule`, vắng ⇒ bằng `timeoutSeconds` (`Function.IsAMemorySize`/`IsATimeout`/`IsACronTimeout`, validator của phần `config` khi upload; cột `function_versions.cron_timeout_seconds`, migration lấp mỗi phiên bản đã lưu bằng timeout của nó), handler `module.function`. Thời gian dừng VM 30–1800 giây, mặc định 120 (`titan-ops features/vm/design.md#vm-stop-timeout`). Command handler kiểm (`ComputeInput.Ensure*`; luật là `public static bool` và hằng `NameMaxLength`, `NamePattern`, `MinStopTimeoutSeconds`/`MaxStopTimeoutSeconds` của type), validator đọc hằng (và static property của child) và trả 400 trước; portal chặn 64 cho VM
 - Network name: max 100 chars
 
+### Cổng kiểm chữ khách gửi
+- Mọi chữ của request `/v1` qua `InputGateMiddleware` (`titan-ops architecture/http-contract.md#input-gate`): ký tự nguy hiểm, ký tự điều khiển, từ khoá SQL đứng riêng ⇒ `400 VALIDATION_ERROR`. Field mới tự động bị kiểm. Field cần chữ tự do ⇒ `FreeText(field, lý do)` ở endpoint **và** một dòng ở `InputGateHostTests.FreeTextFields`.
+- `title` của `500` không lấy `ex.Message`: câu chung kèm mã tra cứu có trong dòng log `Unhandled exception`.
+
 ### Error Codes
 | Code | HTTP | Meaning |
 |------|------|---------|

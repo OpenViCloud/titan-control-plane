@@ -1,4 +1,6 @@
 using System.Reflection;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Titan.Domain.Exceptions;
 using Titan.Infrastructure.Endpoints;
 using Titan.Application.Exceptions;
@@ -36,6 +38,28 @@ public class ErrorStatusTests
 
         Assert.Equal(500, error.Status);
         Assert.Equal("INTERNAL_ERROR", error.Code);
+        Assert.DoesNotContain("boom", error.Title);
+    }
+
+    [Fact]
+    public void ADomainException_KeepsItsSentence()
+    {
+        Assert.Equal("m", ErrorStatus.For(new ConflictException("X", "m")).Title);
+    }
+
+    // The database's own sentence stays in the log, whatever the status.
+    [Fact]
+    public void ADatabaseException_NeverAnswersWithItsOwnSentence()
+    {
+        var clash = new PostgresException("duplicate key value", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation,
+            constraintName: ErrorStatus.ProviderCommandKeyIndex);
+
+        ErrorStatus error = ErrorStatus.For(new DbUpdateException("See the inner exception for details.", clash));
+
+        Assert.Equal(409, error.Status);
+        Assert.Equal(ErrorStatus.RequestInProgressCode, error.Code);
+        Assert.DoesNotContain("inner exception", error.Title);
+        Assert.False(string.IsNullOrWhiteSpace(error.Title));
     }
 
     // Every HTTP caller catches it today; one that forgets must still answer a conflict with its code,

@@ -603,12 +603,18 @@ app.UseExceptionHandler(errApp => errApp.Run(async ctx =>
     ErrorStatus error = ErrorStatus.For(ex);
     int status = error.Status;
     string code = error.Code;
+    string title = error.Title;
 
+    // The lookup code ties what the caller saw to the log line that holds the cause
+    // (titan-ops architecture/http-contract.md#error-envelope).
     if (status == 500)
+    {
         ctx.RequestServices.GetRequiredService<ILogger<Program>>()
-            .LogError(ex, "Unhandled exception {Method} {Path}", ctx.Request.Method, ctx.Request.Path);
+            .LogError(ex, "Unhandled exception {Method} {Path} lookup {LookupCode}", ctx.Request.Method, ctx.Request.Path, ctx.TraceIdentifier);
+        title = $"{error.Title} Quote {ctx.TraceIdentifier} if you contact us.";
+    }
 
-    await JsonErrorWriter.WriteAsync(ctx.Response, status, new { status, title = ex?.Message, code }, ctx.RequestAborted);
+    await JsonErrorWriter.WriteAsync(ctx.Response, status, new { status, title, code }, ctx.RequestAborted);
 }));
 
 app.UseCors(corsPolicyName);
@@ -622,6 +628,8 @@ app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseAuthorization();
 // A route's own body limit, before the first reader of the body (titan-ops features/ovc-function/design.md#code-storage).
 app.UseMiddleware<Titan.Infrastructure.Endpoints.RequestBodyLimitMiddleware>();
+// Before IdempotencyMiddleware, which stores the key (titan-ops architecture/http-contract.md#input-gate).
+app.UseMiddleware<Titan.Infrastructure.Endpoints.InputGateMiddleware>();
 app.UseMiddleware<IdempotencyMiddleware>();
 
 app.UseFastEndpoints(c =>
