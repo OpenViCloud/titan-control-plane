@@ -8,6 +8,7 @@ namespace Titan.Infrastructure.Endpoints;
 public static class InputGate
 {
     private const string RefusedCharacters = "<>'\";\\${}|&=`";
+    private const int MaxPathLength = 200;
     private static readonly string[] RefusedSequences = ["--", "/*"];
 
     private static readonly Regex SqlKeyword = new(
@@ -50,8 +51,11 @@ public static class InputGate
                 return this;
             }
             string separator = Path.Length == 0 || Path[0] == '[' ? "" : ".";
-            return this with { Path = parent + separator + Path };
+            return this with { Path = Cut(Cut(parent) + separator + Path) };
         }
+
+        // The caller chooses how long a field name is, so an answer holds the start of a long path only.
+        private static string Cut(string text) => text.Length <= MaxPathLength ? text : text[..(MaxPathLength - 1)] + "…";
     }
 
     // The path is built on the way back from a refusal: built on the way down, it costs the length of a field name for every

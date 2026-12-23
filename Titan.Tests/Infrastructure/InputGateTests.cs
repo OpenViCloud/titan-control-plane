@@ -128,6 +128,17 @@ public class InputGateTests
         Assert.NotNull(InputGate.RefusalOf(underNoName.RootElement, ["userData"]));
     }
 
+    [Fact]
+    public void ALongFieldName_IsCutInTheAnswer()
+    {
+        using JsonDocument body = JsonDocument.Parse("{\"" + new string('a', 100_000) + "\":[{\"b\":\"a;b\"}]}");
+
+        string? refusal = InputGate.RefusalOf(body.RootElement, []);
+
+        Assert.NotNull(refusal);
+        Assert.True(refusal.Length < 400, $"{refusal.Length} characters");
+    }
+
     // The caller chooses both the length of a field name and the number of items under it, so the two must not multiply.
     [Fact]
     public void ALongFieldNameOverManyItems_CostsNoMoreThanItsBody()

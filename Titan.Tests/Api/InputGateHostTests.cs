@@ -153,6 +153,32 @@ public class InputGateHostTests(FunctionUploadHostTests.FunctionHostFactory fact
         Assert.Contains("name", answer, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task AnEmptyJsonBody_IsNamedAsSuch()
+    {
+        HttpClient client = await TenantClientAsync();
+        HttpRequestMessage request = Post("/v1/tenant/api-tokens", new { });
+        request.Content = new StringContent("", Encoding.UTF8, "application/json");
+
+        HttpResponseMessage response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("body", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AQueryValueOfTheWrongType_NamesTheParameter_NotTheValueOrTheInternalType()
+    {
+        HttpClient client = await TenantClientAsync();
+
+        HttpResponseMessage response = await client.GetAsync($"/v1/tenant/functions/{Guid.NewGuid()}/logs?since=zzz");
+
+        await AssertRefusedAsync(response, "zzz");
+        string answer = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("DateTime", answer, StringComparison.Ordinal);
+        Assert.Contains("since", answer, StringComparison.OrdinalIgnoreCase);
+    }
+
     // A NUL in a path is the web server's own 400, before any of this code.
     [Theory]
     [InlineData("DELETE", "/v1/tenant/function-secrets/a%3Bb")]

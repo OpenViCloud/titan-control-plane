@@ -641,9 +641,10 @@ app.UseFastEndpoints(c =>
         title = string.Join("; ", failures.Select(f => f.ErrorMessage)),
         code = "VALIDATION_ERROR"
     };
-    // The reader's own sentence names .NET types (titan-ops architecture/http-contract.md#error-envelope).
-    c.Binding.JsonExceptionTransformer = ex => new FluentValidation.Results.ValidationFailure(
-        ex.Path, $"The value at '{ex.Path}' is not of the type this field takes.");
+    // The framework's own sentences name .NET types, and the second repeats the value
+    // (titan-ops architecture/http-contract.md#error-envelope).
+    c.Binding.JsonExceptionTransformer = ex => new FluentValidation.Results.ValidationFailure(ex.Path, WrongType.OfJson(ex.Path));
+    c.Binding.FailureMessage = (_, name, _) => WrongType.OfParameter(name);
 });
 
 app.UseSwaggerGen();
