@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Options;
 using Moq;
 using Titan.Application.Abstractions;
 using Titan.Application.Commands.Compute.Function;
@@ -24,7 +23,7 @@ public class FunctionHostnameServiceTests
     private readonly Mock<ICurrentUser> _currentUser = new();
     private readonly Mock<IProviderCommandQueue> _commands = new();
     private readonly FakeFunctionRepository _repo = new();
-    private readonly IOptions<FunctionUrlOptions> _url = Options.Create(new FunctionUrlOptions { Domain = "ovc-run.com" });
+    private readonly FunctionUrlOptions _url = new() { Domain = "ovc-run.com" };
 
     public FunctionHostnameServiceTests()
     {
@@ -289,7 +288,7 @@ public class FunctionHostnameServiceTests
     {
         Function function = Deployed();
         await AddAsync(function, "api.example.com");
-        var handler = new ListFunctionHostnamesQueryHandler(_repo, _currentUser.Object, Options.Create(new FunctionUrlOptions()));
+        var handler = new ListFunctionHostnamesQueryHandler(_repo, _currentUser.Object, new FunctionUrlOptions());
 
         Assert.Null(Assert.Single(await handler.HandleAsync(new ListFunctionHostnamesQuery(function.Id))).CnameTarget);
 
