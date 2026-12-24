@@ -7,8 +7,8 @@ namespace Titan.Infrastructure.Migrations
 {
     /// <summary>
     /// A function's custom hostnames (titan-ops features/ovc-function/design.md#function-custom-domain): one row each, kept
-    /// after its remove as Deleted, and a hostname unique over every tenant until then. The two new kinds are in the
-    /// function lane, and core.pending_requests reads a hostname's waiting add or remove.
+    /// after its delete as Deleted, and a hostname unique over every tenant until then. The two new kinds are in the
+    /// function lane, and core.pending_requests reads a hostname's waiting add or delete.
     /// </summary>
     public partial class FunctionHostnames : Migration
     {

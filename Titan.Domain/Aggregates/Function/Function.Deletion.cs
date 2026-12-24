@@ -8,7 +8,7 @@ public partial class Function
     /// A function the cluster was never told of (no Service name) is deleted here, at once, and gets no ticket
     /// (titan-ops architecture/desired-and-current.md#delete-locally). Any other waits for the delete command, remembering
     /// what the cluster held (titan-ops architecture/desired-and-current.md#forget-on-provider-confirm). Refused while a
-    /// deploy or a hostname's add or remove waits, and as a repeat, which the handler recognises first.
+    /// deploy or a hostname's add or delete waits, and as a repeat, which the handler recognises first.
     public OperationTicket? Delete()
     {
         if (Status == FunctionStatus.Deleting)

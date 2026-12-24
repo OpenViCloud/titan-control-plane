@@ -62,7 +62,7 @@ public partial class FunctionHostname : IEntity
     /// An operation waits on its command: only the report carrying its id moves the status on.
     public bool IsWaiting => Status == FunctionHostnameStatus.Creating || Status == FunctionHostnameStatus.Deleting;
 
-    /// A remove was asked and still waits, or the hostname is gone: a later delete is a repeat, answered like the first
+    /// A delete was asked and still waits, or the hostname is gone: a later delete is a repeat, answered like the first
     /// (titan-ops architecture/intent-and-observation.md#domain-refuses-a-repeat).
     public bool IsDeletedOrDeleting => Status == FunctionHostnameStatus.Deleting || IsDeleted;
 

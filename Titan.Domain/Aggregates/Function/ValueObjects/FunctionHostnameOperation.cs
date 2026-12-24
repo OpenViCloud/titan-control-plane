@@ -6,7 +6,7 @@ namespace Titan.Domain.Aggregates.Function;
 /// What a custom hostname keeps about the operations on it (titan-ops features/ovc-function/design.md#function-custom-domain):
 /// the one it waits on (its id, which the provider command carries and the report brings back, and when it was asked),
 /// the last one that failed (a fixed reason, the raw detail, and when), and the state the worker read while one waits,
-/// null for a hostname at rest. What the operation is, an add or a remove, is the hostname's status. Every move returns an
+/// null for a hostname at rest. What the operation is, an add or a delete, is the hostname's status. Every move returns an
 /// immutable object and leaves the old one as it was.
 public sealed record FunctionHostnameOperation : ValueObject
 {

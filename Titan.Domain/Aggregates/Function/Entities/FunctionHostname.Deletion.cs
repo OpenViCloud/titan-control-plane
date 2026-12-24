@@ -16,7 +16,7 @@ public partial class FunctionHostname
     }
 
     /// Intent: remove the hostname from Cloudflare and the cluster. Always through the worker, even a Failed add: the add
-    /// may have made a part before it gave up, and the remove skips what is not there. Refuses an add still waiting, a
+    /// may have made a part before it gave up, and the delete skips what is not there. Refuses an add still waiting, a
     /// repeat and a hostname already deleted; the handler answers a repeat first
     /// (titan-ops architecture/intent-and-observation.md#domain-refuses-a-repeat).
     internal Guid Delete()
@@ -36,8 +36,8 @@ public partial class FunctionHostname
         return operationId;
     }
 
-    /// The remove command ended Done: the hostname is gone and its name free. Ignored, returning false, when it names
-    /// another operation than the remove the hostname waits on.
+    /// The delete command ended Done: the hostname is gone and its name free. Ignored, returning false, when it names
+    /// another operation than the delete the hostname waits on.
     internal bool DeleteSucceeded(Guid operationId)
     {
         if (!IsWaitingOn(operationId, FunctionHostnameStatus.Deleting))
@@ -49,8 +49,8 @@ public partial class FunctionHostname
         return true;
     }
 
-    /// The remove command gave up: the hostname rests again in the state the report carries, else the one it held, else
-    /// Unknown, with the reason. Ignored, returning false, when it names another operation than the remove it waits on.
+    /// The delete command gave up: the hostname rests again in the state the report carries, else the one it held, else
+    /// Unknown, with the reason. Ignored, returning false, when it names another operation than the delete it waits on.
     internal bool DeleteFailed(Guid operationId, FunctionHostnameStatus? status, string? reason, string? detail)
     {
         if (!IsWaitingOn(operationId, FunctionHostnameStatus.Deleting))

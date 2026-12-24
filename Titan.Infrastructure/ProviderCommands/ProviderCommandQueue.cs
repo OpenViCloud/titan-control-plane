@@ -374,7 +374,7 @@ public class ProviderCommandQueue(IProviderCommandRepository repository, TimePro
             function.TenantId, resourceId: function.Id,
             new { functionId = function.Id, requestId, tenantId = function.TenantId, hostnames = function.HostnamesForDelete.ToList() }, ct);
 
-    // A hostname's add and remove hold its function (resource_id), so they and the function's deploy or delete take turns.
+    // A hostname's add and delete hold its function (resource_id), so they and the function's deploy or delete take turns.
     // The add names the Knative Service the mapping points at.
     public Task EnqueueFunctionHostnameCreateAsync(FunctionAggregate function, FunctionHostname hostname, Guid requestId,
         CancellationToken ct = default) =>

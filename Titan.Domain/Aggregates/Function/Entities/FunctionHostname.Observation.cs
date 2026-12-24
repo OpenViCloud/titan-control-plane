@@ -24,7 +24,7 @@ public partial class FunctionHostname
         }
     }
 
-    /// The reconciler did not find the hostname. Never Deleted: only a remove's Done confirms that
+    /// The reconciler did not find the hostname. Never Deleted: only a delete's Done confirms that
     /// (titan-ops architecture/desired-and-current.md#existence-axis).
     internal void MarkNotFound()
     {

@@ -163,7 +163,7 @@ internal static class SecretRefsConversion
 
 public class FunctionHostnameConfiguration : IEntityTypeConfiguration<FunctionHostname>
 {
-    /// One hostname over Titan, every tenant, until its remove is done (titan-ops features/ovc-function/design.md#function-custom-domain):
+    /// One hostname over Titan, every tenant, until its delete is done (titan-ops features/ovc-function/design.md#function-custom-domain):
     /// two adds of one name at once meet here, and ErrorStatus answers the loser as the handler answers a name taken.
     public const string HostnameIndexName = "IX_function_hostnames_hostname";
 

@@ -48,7 +48,7 @@ public partial class Function
         throw new NotFoundException("FUNCTION_HOSTNAME_NOT_FOUND", "Hostname not found.");
     }
 
-    /// Intent on one hostname: its remove goes through the worker; returns the operation for the command.
+    /// Intent on one hostname: its delete goes through the worker; returns the operation for the command.
     public Guid DeleteHostname(Guid hostnameId) => GetHostname(hostnameId).Delete();
 
     /// The reports of the hostname's own commands; each is false when it names another operation than the one the hostname
@@ -78,6 +78,6 @@ public partial class Function
     public IEnumerable<string> HostnamesForDelete =>
         _hostnames.Where(h => !h.IsDeleted).Select(h => h.Hostname.Value);
 
-    /// An add or a remove of a hostname waits on its command.
+    /// An add or a delete of a hostname waits on its command.
     private bool AHostnameIsWaiting => _hostnames.Any(h => h.IsWaiting);
 }

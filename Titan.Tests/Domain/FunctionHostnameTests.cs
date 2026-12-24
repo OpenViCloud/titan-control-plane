@@ -4,7 +4,7 @@ using Titan.Domain.Exceptions;
 namespace Titan.Tests.Domain;
 
 // A function's custom hostnames (titan-ops features/ovc-function/design.md#function-custom-domain): what a customer may
-// name, and the moves of a hostname from its add to its remove.
+// name, and the moves of a hostname from its add to its delete.
 public class FunctionHostnameTests
 {
     [Theory]

@@ -5,7 +5,7 @@ using Titan.Application.Commands.Compute.Function.Contracts;
 
 namespace Titan.Infrastructure.Endpoints.Function;
 
-// 202: the remove waits for the worker; a repeat answers the same.
+// 202: the delete waits for the worker; a repeat answers the same.
 public class DeleteFunctionHostnameEndpoint(DeleteFunctionHostnameCommandHandler handler) : EndpointWithoutRequest
 {
     public override void Configure()
