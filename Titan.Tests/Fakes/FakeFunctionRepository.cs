@@ -44,6 +44,12 @@ public class FakeFunctionRepository(params Function[] seed) : IFunctionRepositor
     public Task<List<Function>> ListWithCodeToCleanAsync(CancellationToken ct = default) =>
         Task.FromResult(Rows.Where(f => f.VersionsToClean.Any()).ToList());
 
+    public Task<bool> HostnameIsHeldAsync(CustomHostname hostname, CancellationToken ct = default) =>
+        Task.FromResult(Rows.Any(f => f.Hostnames.Any(h => !h.IsDeleted && h.Hostname == hostname)));
+
+    public Task<List<Function>> ListWithExpiredHostnamesAsync(DateTimeOffset now, CancellationToken ct = default) =>
+        Task.FromResult(Rows.Where(f => f.Hostnames.Any(h => h.IsExpiredAt(now))).ToList());
+
     public void Add(Function function) => Rows.Add(function);
 
     public Task SaveAsync(CancellationToken ct = default)

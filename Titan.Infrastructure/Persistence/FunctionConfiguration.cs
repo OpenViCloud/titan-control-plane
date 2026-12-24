@@ -62,6 +62,10 @@ public class FunctionConfiguration : IEntityTypeConfiguration<Function>
 
         builder.HasMany(f => f.Versions).WithOne().HasForeignKey(v => v.FunctionId).OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(f => f.Versions).UsePropertyAccessMode(PropertyAccessMode.Field);
+        // The hostnames are the function's (titan-ops architecture/code-structure.md#child-entity): loaded and saved with it,
+        // through the backing field.
+        builder.HasMany(f => f.Hostnames).WithOne().HasForeignKey(h => h.FunctionId).OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(f => f.Hostnames).UsePropertyAccessMode(PropertyAccessMode.Field);
 
         // ListByTenantAsync and the quota count.
         builder.HasIndex(f => f.TenantId);
@@ -155,4 +159,45 @@ internal static class SecretRefsConversion
         (JsonSerializer.Deserialize<List<Row>>(json, Json) ?? [])
         .Select(r => FunctionSecretRef.Of(r.EnvName, r.SecretId, r.SecretName, r.Version))
         .ToList();
+}
+
+public class FunctionHostnameConfiguration : IEntityTypeConfiguration<FunctionHostname>
+{
+    /// One hostname over Titan, every tenant, until its delete is done (titan-ops features/ovc-function/design.md#function-custom-domain):
+    /// two adds of one name at once meet here, and ErrorStatus answers the loser as the handler answers a name taken.
+    public const string HostnameIndexName = "IX_function_hostnames_hostname";
+
+    public void Configure(EntityTypeBuilder<FunctionHostname> builder)
+    {
+        builder.ToTable("function_hostnames");
+        builder.HasKey(h => h.Id);
+        // The function sets the id. Left "generated on add", EF reads a hostname added to a tracked function as one already
+        // saved and updates it (the trap FirewallRuleConfiguration names).
+        builder.Property(h => h.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(h => h.FunctionId).HasColumnName("function_id");
+        builder.Property(h => h.TenantId).HasColumnName("tenant_id");
+        builder.Property(h => h.Hostname).HasColumnName("hostname").HasMaxLength(CustomHostname.MaxLength).IsRequired();
+        builder.Property(h => h.Status).HasColumnName("status").HasConversion<string>().IsRequired();
+        // The hostname's own waiting operation and last failure, never null, with observed_state the state the worker read
+        // while an operation waits.
+        builder.OwnsOne(h => h.Operation, o =>
+        {
+            o.Property(x => x.PendingId).HasColumnName("pending_request_id");
+            o.Property(x => x.AskedAt).HasColumnName("pending_request_asked_at");
+            o.Property(x => x.FailureReason).HasColumnName("request_failure_reason");
+            o.Property(x => x.FailureDetail).HasColumnName("request_failure_detail").HasColumnType("text");
+            o.Property(x => x.FailedAt).HasColumnName("request_failed_at");
+            o.Property(x => x.LastSeenStatus).HasColumnName("observed_state").HasConversion<string>();
+        });
+        builder.Ignore(h => h.InstanceStatus);
+        builder.Ignore(h => h.IsDeleted);
+        builder.Ignore(h => h.IsWaiting);
+        builder.Ignore(h => h.IsDeletedOrDeleting);
+        builder.Ignore(h => h.OccupiesQuota);
+        builder.Property(h => h.CreatedAt).HasColumnName("created_at");
+        builder.Property(h => h.ActivatedAt).HasColumnName("activated_at");
+        builder.HasIndex(h => h.Hostname).IsUnique().HasFilter("status <> 'Deleted'").HasDatabaseName(HostnameIndexName);
+        // The tenant's count.
+        builder.HasIndex(h => h.TenantId);
+    }
 }

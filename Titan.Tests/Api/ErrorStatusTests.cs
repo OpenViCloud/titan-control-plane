@@ -62,6 +62,19 @@ public class ErrorStatusTests
         Assert.False(string.IsNullOrWhiteSpace(error.Title));
     }
 
+    // Two tenants adding one custom hostname at once both pass the handler's read; the unique index refuses the second,
+    // which answers as the handler's own check would.
+    [Fact]
+    public void TheFunctionHostnameIndex_Refusing_Is409_FunctionHostnameTaken()
+    {
+        var clash = new PostgresException("duplicate key value", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation,
+            constraintName: Titan.Infrastructure.Persistence.FunctionHostnameConfiguration.HostnameIndexName);
+
+        ErrorStatus error = ErrorStatus.For(new DbUpdateException("See the inner exception for details.", clash));
+
+        Assert.Equal((409, "FUNCTION_HOSTNAME_TAKEN"), (error.Status, error.Code));
+    }
+
     // Every HTTP caller catches it today; one that forgets must still answer a conflict with its code,
     // not a 500 that reads like a crash.
     [Fact]

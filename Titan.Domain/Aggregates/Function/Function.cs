@@ -80,6 +80,10 @@ public partial class Function : IAggregateRoot
     private readonly List<FunctionVersion> _versions = [];
     public IReadOnlyCollection<FunctionVersion> Versions => _versions;
 
+    private readonly List<FunctionHostname> _hostnames = [];
+    /// Every custom hostname, the Deleted ones too (titan-ops features/ovc-function/design.md#function-custom-domain).
+    public IReadOnlyCollection<FunctionHostname> Hostnames => _hostnames;
+
     private Function() { }
 
     /// Nothing reaches the cluster here: the first deploy makes the Knative Service. The name is the handler's to check

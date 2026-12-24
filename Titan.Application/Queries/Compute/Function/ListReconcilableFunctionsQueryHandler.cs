@@ -1,5 +1,7 @@
+using Titan.Domain.Aggregates.Function;
 using Titan.Application.Queries.Compute.Function.Contracts;
 using Titan.Domain.Repositories;
+using FunctionAggregate = Titan.Domain.Aggregates.Function.Function;
 
 namespace Titan.Application.Queries.Compute.Function;
 
@@ -12,9 +14,15 @@ public class ListReconcilableFunctionsQueryHandler(IFunctionRepository repo)
     {
         var rows = await repo.ListReconcilableInClusterAsync(query.ClusterId, ct);
         return rows.Select(f => new ReconcilableFunctionQueryResult(f.Id, f.TenantId, f.IsSeenOnTheCluster ? "Exists" : "NotFound",
-                DesiredOf(f.DesiredOnTheCluster())))
+                DesiredOf(f.DesiredOnTheCluster()), HostnamesOf(f)))
             .ToList();
     }
+
+    private static List<ReconcilableFunctionHostnameQueryResult> HostnamesOf(FunctionAggregate function) =>
+        function.Hostnames
+            .Where(h => !h.IsDeleted && h.Status != FunctionHostnameStatus.Failed)
+            .Select(h => new ReconcilableFunctionHostnameQueryResult(h.Id, h.Hostname.Value, h.InstanceStatus?.ToString()))
+            .ToList();
 
     private static ReconcilableFunctionDesiredQueryResult? DesiredOf(Domain.Aggregates.Function.FunctionDesired? desired)
     {

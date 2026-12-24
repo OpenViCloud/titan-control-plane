@@ -2,7 +2,7 @@ using Titan.Domain.Aggregates.Function;
 
 namespace Titan.Domain.Repositories;
 
-// Every read loads the versions: which one runs, deploys or is kept lives in them.
+// Every read loads the versions, which say which one runs, deploys or is kept, and the custom hostnames.
 public interface IFunctionRepository
 {
     Task<Function?> FindByIdAsync(Guid id, CancellationToken ct = default);
@@ -23,6 +23,10 @@ public interface IFunctionRepository
     /// Functions holding a version whose code the cleanup job removes (Function.VersionsToClean): a discarded version, or
     /// any version of a Deleted function. Untracked.
     Task<List<Function>> ListWithCodeToCleanAsync(CancellationToken ct = default);
+    /// Whether a hostname not Deleted of any function, of any tenant, has this name (!FunctionHostname.IsDeleted).
+    Task<bool> HostnameIsHeldAsync(CustomHostname hostname, CancellationToken ct = default);
+    /// Functions holding a hostname the expiry job deletes (FunctionHostname.IsExpiredAt). Untracked.
+    Task<List<Function>> ListWithExpiredHostnamesAsync(DateTimeOffset now, CancellationToken ct = default);
     void Add(Function function);
     Task SaveAsync(CancellationToken ct = default);
 }

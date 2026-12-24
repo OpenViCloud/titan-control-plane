@@ -423,6 +423,53 @@ namespace Titan.Infrastructure.Migrations
                     b.ToTable("functions", "core");
                 });
 
+            modelBuilder.Entity("Titan.Domain.Aggregates.Function.FunctionHostname", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ActivatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("activated_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("FunctionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("function_id");
+
+                    b.Property<string>("Hostname")
+                        .IsRequired()
+                        .HasMaxLength(253)
+                        .HasColumnType("character varying(253)")
+                        .HasColumnName("hostname");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FunctionId");
+
+                    b.HasIndex("Hostname")
+                        .IsUnique()
+                        .HasDatabaseName("IX_function_hostnames_hostname")
+                        .HasFilter("status <> 'Deleted'");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("function_hostnames", "core");
+                });
+
             modelBuilder.Entity("Titan.Domain.Aggregates.Function.FunctionVersion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1226,7 +1273,7 @@ namespace Titan.Infrastructure.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("lane")
-                        .HasComputedColumnSql("CASE WHEN kind IN ('vm.backup', 'volume.backup') THEN 'backup' WHEN kind IN ('function.deploy', 'function.delete', 'function.suspend', 'function.resume') THEN 'function' ELSE 'command' END", true);
+                        .HasComputedColumnSql("CASE WHEN kind IN ('vm.backup', 'volume.backup') THEN 'backup' WHEN kind IN ('function.deploy', 'function.delete', 'function.suspend', 'function.resume', 'function.hostname-create', 'function.hostname-delete') THEN 'function' ELSE 'command' END", true);
 
                     b.Property<string>("LastError")
                         .HasColumnType("text")
@@ -2611,6 +2658,55 @@ namespace Titan.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Titan.Domain.Aggregates.Function.FunctionHostname", b =>
+                {
+                    b.HasOne("Titan.Domain.Aggregates.Function.Function", null)
+                        .WithMany("Hostnames")
+                        .HasForeignKey("FunctionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.OwnsOne("Titan.Domain.Aggregates.Function.FunctionHostnameOperation", "Operation", b1 =>
+                        {
+                            b1.Property<Guid>("FunctionHostnameId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<DateTimeOffset?>("AskedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("pending_request_asked_at");
+
+                            b1.Property<DateTimeOffset?>("FailedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("request_failed_at");
+
+                            b1.Property<string>("FailureDetail")
+                                .HasColumnType("text")
+                                .HasColumnName("request_failure_detail");
+
+                            b1.Property<string>("FailureReason")
+                                .HasColumnType("text")
+                                .HasColumnName("request_failure_reason");
+
+                            b1.Property<string>("LastSeenStatus")
+                                .HasColumnType("text")
+                                .HasColumnName("observed_state");
+
+                            b1.Property<Guid?>("PendingId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("pending_request_id");
+
+                            b1.HasKey("FunctionHostnameId");
+
+                            b1.ToTable("function_hostnames", "core");
+
+                            b1.WithOwner()
+                                .HasForeignKey("FunctionHostnameId");
+                        });
+
+                    b.Navigation("Operation")
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Titan.Domain.Aggregates.Function.FunctionVersion", b =>
                 {
                     b.HasOne("Titan.Domain.Aggregates.Function.Function", null)
@@ -3134,6 +3230,8 @@ namespace Titan.Infrastructure.Migrations
 
             modelBuilder.Entity("Titan.Domain.Aggregates.Function.Function", b =>
                 {
+                    b.Navigation("Hostnames");
+
                     b.Navigation("Versions");
                 });
 

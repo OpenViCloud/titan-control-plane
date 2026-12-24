@@ -41,6 +41,7 @@ public class QuotaOwnershipTests
         ["Vm.AddSnapshot"] = ["VmSnapshot"],
         ["Volume.AddSnapshot"] = ["VolumeSnapshot"],
         ["Network.AddFirewallRule"] = ["FirewallRule"],
+        ["Function.AddHostname"] = ["FunctionHostname"],
     };
 
     // Folders under Titan.Application that are NOT modules. Named so the exclusion is visible rather
@@ -201,6 +202,10 @@ public class QuotaOwnershipTests
                     else if (name == "TenantQuotaGate.EnsureFunctionSecretRoom")
                     {
                         asked.Add("FunctionSecret");
+                    }
+                    else if (name == "TenantQuotaGate.EnsureFunctionHostnameRoom")
+                    {
+                        asked.Add("FunctionHostname");
                     }
                     else if (KindsEachCreatorNeeds.TryGetValue(name, out string[]? kinds)
                              && callee.ContainingNamespace.ToDisplayString().StartsWith("Titan.Domain.Aggregates", StringComparison.Ordinal))

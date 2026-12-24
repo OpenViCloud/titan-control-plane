@@ -94,6 +94,45 @@ public class InternalTokenCallbackTests
     [Theory]
     [InlineData(null)]
     [InlineData("wrong")]
+    public async Task EndFunctionHostnameRequest_WithoutTheToken_Returns401(string? token)
+    {
+        var ep = Factory.Create<EndFunctionHostnameRequestEndpoint>(
+            ctx =>
+            {
+                ctx.Request.RouteValues["functionId"] = Guid.NewGuid().ToString();
+                ctx.Request.RouteValues["hostnameId"] = Guid.NewGuid().ToString();
+                ctx.Request.RouteValues["requestId"] = Guid.NewGuid().ToString();
+                SetToken(ctx, token);
+            },
+            new EndFunctionHostnameRequestCommandHandler(StrictFunctions()), ConfigWithToken());
+
+        await ep.HandleAsync(new EndFunctionHostnameRequestBody("Done"), CancellationToken.None);
+
+        Assert.Equal(401, ep.HttpContext.Response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("wrong")]
+    public async Task ObserveFunctionHostname_WithoutTheToken_Returns401(string? token)
+    {
+        var ep = Factory.Create<ObserveFunctionHostnameEndpoint>(
+            ctx =>
+            {
+                ctx.Request.RouteValues["functionId"] = Guid.NewGuid().ToString();
+                ctx.Request.RouteValues["hostnameId"] = Guid.NewGuid().ToString();
+                SetToken(ctx, token);
+            },
+            new ObserveFunctionHostnameCommandHandler(StrictFunctions()), ConfigWithToken());
+
+        await ep.HandleAsync(new ObserveFunctionHostnameBody(true), CancellationToken.None);
+
+        Assert.Equal(401, ep.HttpContext.Response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("wrong")]
     public async Task ObserveFunction_WithoutTheToken_Returns401(string? token)
     {
         var ep = Factory.Create<ObserveFunctionEndpoint>(

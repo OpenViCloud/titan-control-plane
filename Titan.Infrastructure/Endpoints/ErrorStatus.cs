@@ -25,6 +25,12 @@ public record ErrorStatus(int Status, string Code, string Title)
     public const string LoadBalancerVipConflictCode = "LOAD_BALANCER_VIP_CONFLICT";
     private const string LoadBalancerVipConflictTitle = "Another load balancer took the same address at the same moment. Try again.";
 
+    /// Two adds of one custom hostname at the same instant, of two tenants, both pass the handler's read (one tenant's take
+    /// turns on its lock); the unique index lets one commit (titan-ops features/ovc-function/design.md#function-custom-domain). The loser is answered as the
+    /// handler answers a name already held.
+    public const string FunctionHostnameTakenCode = "FUNCTION_HOSTNAME_TAKEN";
+    private const string FunctionHostnameTakenTitle = "The hostname is already on a function.";
+
     public static ErrorStatus For(Exception? ex) => ex switch
     {
         NotFoundException e            => new ErrorStatus(404, e.Code, e.Message),
@@ -38,6 +44,7 @@ public record ErrorStatus(int Status, string Code, string Title)
         DbUpdateConcurrencyException e when TouchesAProviderCommand(e) => new ErrorStatus(409, RequestInProgressCode, RequestInProgressTitle),
         DbUpdateException e when IsProviderCommandKeyClash(e) => new ErrorStatus(409, RequestInProgressCode, RequestInProgressTitle),
         DbUpdateException e when IsUniqueViolationOf(e, Persistence.LoadBalancerConfiguration.VipIndexName) => new ErrorStatus(409, LoadBalancerVipConflictCode, LoadBalancerVipConflictTitle),
+        DbUpdateException e when IsUniqueViolationOf(e, Persistence.FunctionHostnameConfiguration.HostnameIndexName) => new ErrorStatus(409, FunctionHostnameTakenCode, FunctionHostnameTakenTitle),
         _                              => new ErrorStatus(500, InternalErrorCode, InternalErrorTitle)
     };
 

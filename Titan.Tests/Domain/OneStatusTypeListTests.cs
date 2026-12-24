@@ -14,7 +14,7 @@ public class OneStatusTypeListTests
     private static readonly string[] Types =
     [
         "Vm", "Network", "FirewallRule", "VmSnapshot", "Volume", "VolumeSnapshot", "VmTemplateCluster", "LoadBalancer",
-        "FunctionRuntimeCluster", "Function",
+        "FunctionRuntimeCluster", "Function", "FunctionHostname",
     ];
 
     private const int ListStartsAt = 5;
