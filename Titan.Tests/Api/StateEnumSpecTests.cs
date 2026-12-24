@@ -30,6 +30,7 @@ public class StateEnumSpecTests(OpenApiSpecTests.ApiFactory factory) : IClassFix
         { "VmKeyAdditionQueryResult", "status", typeof(VmKeyAdditionStatus), false },
         { "LoadBalancerQueryResult", "status", typeof(LoadBalancerStatus), false },
         { "FunctionQueryResult", "status", typeof(FunctionStatus), false },
+        { "FunctionHostnameQueryResult", "status", typeof(FunctionHostnameStatus), false },
         { "TenantQueryResult", "status", typeof(TenantStatus), false },
         { "InvoiceQueryResult", "status", typeof(InvoiceDisplayStatus), false },
         { "InvoiceDetailQueryResult", "status", typeof(InvoiceDisplayStatus), false },

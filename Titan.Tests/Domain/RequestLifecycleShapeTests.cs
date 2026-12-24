@@ -35,7 +35,7 @@ public class RequestLifecycleShapeTests
     // Every type on the shape, each kept by name.
     private static readonly Type[] OnTheShape =
         [typeof(Vm), typeof(Network), typeof(FirewallRule), typeof(VmSnapshot), typeof(Volume), typeof(VolumeSnapshot),
-            typeof(VmTemplateCluster), typeof(LoadBalancer), typeof(FunctionRuntimeCluster), typeof(Function)];
+            typeof(VmTemplateCluster), typeof(LoadBalancer), typeof(FunctionRuntimeCluster), typeof(Function), typeof(FunctionHostname)];
 
     // Types that keep a waiting operation's id in an Operation (titan-ops architecture/resource-lifecycle.md#shape).
     private static List<Type> WithAnOperation() =>
@@ -97,6 +97,14 @@ public class RequestLifecycleShapeTests
             return runtime.Clusters.Single();
         },
         [typeof(Function)] = () => FunctionWaitingFor("DeploySucceeded"),
+        [typeof(FunctionHostname)] = () =>
+        {
+            Function function = TestFunctions.AFunction();
+            function.Running();
+            Guid id = Guid.NewGuid();
+            function.AddHostname(id, CustomHostname.Parse("shape.example.com"));
+            return function.Hostnames.Single(h => h.Id == id);
+        },
     };
 
     private static Network ANetwork() =>
@@ -162,7 +170,8 @@ public class RequestLifecycleShapeTests
         "StopSucceeded", "StopFailed", "DeleteSucceeded", "DeleteFailed",
     ];
 
-    // Network and FirewallRule end an operation by its kind too (titan-ops features/network/design.md#network-operation).
+    // Network and FirewallRule end an operation by its kind too (titan-ops features/network/design.md#network-operation), and
+    // so does a function's custom hostname (titan-ops features/ovc-function/design.md#function-custom-domain).
     private static readonly string[] NetworkReportMoves = ["CreateSucceeded", "CreateFailed", "DeleteSucceeded", "DeleteFailed"];
 
     // A VM snapshot ends its create, revert or delete by the status it waits in (titan-ops features/vm/design.md#vm-snapshot-reports).
@@ -204,7 +213,7 @@ public class RequestLifecycleShapeTests
         {
             return [.. VmReportMoves, "MarkObserved", "MarkNotFound"];
         }
-        if (type == typeof(Network) || type == typeof(FirewallRule))
+        if (type == typeof(Network) || type == typeof(FirewallRule) || type == typeof(FunctionHostname))
         {
             return [.. NetworkReportMoves, "MarkObserved", "MarkNotFound"];
         }
@@ -263,7 +272,7 @@ public class RequestLifecycleShapeTests
     [Fact]
     public void EveryNetworkAndRuleMove_WithAForeignId_ReturnsFalse_AndChangesNoPublicProperty()
     {
-        foreach (Type type in new[] { typeof(Network), typeof(FirewallRule) })
+        foreach (Type type in new[] { typeof(Network), typeof(FirewallRule), typeof(FunctionHostname) })
         {
             foreach (string move in NetworkReportMoves)
             {
@@ -525,6 +534,7 @@ public class RequestLifecycleShapeTests
     {
         if (parameter.ParameterType == typeof(NetworkStatus?)) return NetworkStatus.Created;
         if (parameter.ParameterType == typeof(FirewallRuleStatus?)) return FirewallRuleStatus.enabled;
+        if (parameter.ParameterType == typeof(FunctionHostnameStatus?)) return FunctionHostnameStatus.Active;
         if (parameter.Name == "externalId") return "foreign";
         return "late";
     }

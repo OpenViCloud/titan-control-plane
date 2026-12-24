@@ -134,6 +134,8 @@ public class ChildEntityGuardTests
     {
         ["FirewallRule.GetExternalId"] = "a read: hands the provider id to the reconciler's read model",
         ["FirewallRule.IsIncusStatus"] = "a predicate over the three states Incus gives a rule, no state of its own: the callback handler parses the worker's words with it",
+        ["FunctionHostname.IsWorkerStatus"] = "a predicate over the three states the worker reads of a hostname, no state of its own: the callback handler parses the worker's words with it",
+        ["FunctionHostname.IsExpiredAt"] = "a predicate over the hostname's own fields: the expiry query writes it in SQL and is checked against it",
         ["VolumeSnapshot.GetExternalId"] = "a read: hands the provider id to the reconciler's read model",
         ["VmSnapshot.GetExternalId"] = "a read: hands the provider id to the reconciler's read model",
         ["InvoiceItem.Create"] = "the items exist before their invoice: built first, handed to the invoice's factory",

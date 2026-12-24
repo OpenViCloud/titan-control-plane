@@ -1090,6 +1090,40 @@ public class InternalCallbackHostTests(InternalCallbackHostTests.CallbackHostFac
         Assert.Equal(FunctionStatus.Active, stored.Status);
     }
 
+    // A hostname's add reported in the body the function worker sends, then the reconciler's observation, on the routes
+    // under its function (titan-ops features/ovc-function/design.md#function-custom-domain): the state the worker saw is
+    // the hostname's, and its first Active is kept.
+    [Fact]
+    public async Task AHostnameAddDone_ThenAnObservationOfActive_InTheWorkersJson_Answer204_AndMoveTheHostname()
+    {
+        Function function = TestFunctions.AFunction(clusterId: FunctionCluster, name: $"fn-{Guid.NewGuid():N}"[..12]);
+        function.Running();
+        Guid hostnameId = Guid.NewGuid();
+        Guid add = function.AddHostname(hostnameId, CustomHostname.Parse($"h{Guid.NewGuid():N}"[..12] + ".example.com")).OperationId;
+        await StoredAsync(function);
+
+        HttpResponseMessage done = await PatchAsync($"/internal/functions/{function.Id}/hostnames/{hostnameId}/requests/{add}",
+            """{"outcome":"Done","observed":{"state":"WaitingForDns"}}""");
+        FunctionHostnameStatus afterDone = (await ReloadHostnameAsync(function.Id, hostnameId)).Status;
+        HttpResponseMessage observed = await PatchAsync($"/internal/functions/{function.Id}/hostnames/{hostnameId}/observation",
+            """{"exists":true,"observed":{"state":"Active"}}""");
+
+        Assert.Equal((HttpStatusCode.NoContent, HttpStatusCode.NoContent), (done.StatusCode, observed.StatusCode));
+        Assert.Equal(FunctionHostnameStatus.WaitingForDns, afterDone);
+        FunctionHostname stored = await ReloadHostnameAsync(function.Id, hostnameId);
+        Assert.Equal(FunctionHostnameStatus.Active, stored.Status);
+        Assert.NotNull(stored.ActivatedAt);
+        Assert.Null(stored.Operation.PendingId);
+    }
+
+    private async Task<FunctionHostname> ReloadHostnameAsync(Guid functionId, Guid hostnameId)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        TitanDbContext db = scope.ServiceProvider.GetRequiredService<TitanDbContext>();
+        Function function = await db.Functions.AsNoTracking().Include(f => f.Hostnames).SingleAsync(f => f.Id == functionId);
+        return function.Hostnames.Single(h => h.Id == hostnameId);
+    }
+
     // The worker's read of a version's secret values, as it sends it (OpenViCloud/titan-function-worker:resource/function/deploy.go):
     // the X-Internal-Token header, a GET with no body, the values under their variables' names.
     [Fact]

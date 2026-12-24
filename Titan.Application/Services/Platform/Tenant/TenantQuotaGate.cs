@@ -70,6 +70,18 @@ public static class TenantQuotaGate
         }
     }
 
+    /// The custom hostnames of a tenant's functions are capped by one number for every tenant, as the function cap: count is
+    /// the hostnames that hold a name and are not being removed (FunctionHostname.OccupiesQuota)
+    /// (titan-ops features/ovc-function/design.md#function-custom-domain).
+    public static void EnsureFunctionHostnameRoom(int hostnameCount)
+    {
+        if (hostnameCount >= FunctionAggregate.MaxHostnamesPerTenant)
+        {
+            throw new BusinessException("FUNCTION_HOSTNAME_QUOTA_EXCEEDED",
+                $"Hostname limit reached (max {FunctionAggregate.MaxHostnamesPerTenant}).");
+        }
+    }
+
     /// The function secret cap is one number for every tenant, as the function cap
     /// (titan-ops features/ovc-function/design.md#function-secrets).
     public static void EnsureFunctionSecretRoom(int secretCount)

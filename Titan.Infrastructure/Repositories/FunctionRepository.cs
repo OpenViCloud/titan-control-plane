@@ -9,7 +9,7 @@ namespace Titan.Infrastructure.Repositories;
 // (titan-ops architecture/domain-methods.md#plain-code); FunctionRepositoryStateTests runs every shape through both.
 public class FunctionRepository(TitanDbContext db) : IFunctionRepository
 {
-    private IQueryable<Function> WithVersions() => db.Functions.Include(f => f.Versions);
+    private IQueryable<Function> WithVersions() => db.Functions.Include(f => f.Versions).Include(f => f.Hostnames);
 
     // Untracked, so the locked read that follows in the same scope reads the row again instead of handing back what
     // this one tracked (ComputeOwnership.RequireFunctionAsync).
@@ -55,6 +55,24 @@ public class FunctionRepository(TitanDbContext db) : IFunctionRepository
             .Where(f => f.Versions.Any(v => f.Status == FunctionStatus.Deleted || v.DiscardedAt != null))
             .AsNoTracking()
             .ToListAsync(ct);
+
+    // !FunctionHostname.IsDeleted, over every tenant.
+    public async Task<bool> HostnameIsHeldAsync(CustomHostname hostname, CancellationToken ct = default) =>
+        await db.FunctionHostnames.AnyAsync(h => h.Hostname == hostname && h.Status != FunctionHostnameStatus.Deleted, ct);
+
+    // FunctionHostname.IsExpiredAt
+    public async Task<List<Function>> ListWithExpiredHostnamesAsync(DateTimeOffset now, CancellationToken ct = default)
+    {
+        DateTimeOffset addedBefore = now - Function.HostnamesExpireUnactivatedAfter;
+        return await WithVersions()
+            .Where(f => f.Hostnames.Any(h => h.ActivatedAt == null
+                                             && h.Status != FunctionHostnameStatus.Creating
+                                             && h.Status != FunctionHostnameStatus.Deleting
+                                             && h.Status != FunctionHostnameStatus.Deleted
+                                             && h.CreatedAt <= addedBefore))
+            .AsNoTracking()
+            .ToListAsync(ct);
+    }
 
     public void Add(Function function) => db.Functions.Add(function);
 

@@ -9,6 +9,7 @@ using VmTemplateAggregate = Titan.Domain.Aggregates.VmTemplate.VmTemplate;
 using FunctionAggregate = Titan.Domain.Aggregates.Function.Function;
 using FunctionRuntimeAggregate = Titan.Domain.Aggregates.FunctionRuntime.FunctionRuntime;
 using FunctionVersion = Titan.Domain.Aggregates.Function.FunctionVersion;
+using FunctionHostname = Titan.Domain.Aggregates.Function.FunctionHostname;
 using VolumeAggregate = Titan.Domain.Aggregates.Volume.Volume;
 
 namespace Titan.Application.Abstractions;
@@ -108,6 +109,13 @@ public interface IProviderCommandQueue
     // (titan-ops features/ovc-function/design.md#function-lifecycle).
     Task EnqueueFunctionDeployAsync(FunctionAggregate function, FunctionVersion version, Guid requestId, CancellationToken ct = default);
     Task EnqueueFunctionDeleteAsync(FunctionAggregate function, Guid requestId, CancellationToken ct = default);
+
+    // One command per add or delete request of a function's custom hostname, on its function cluster
+    // (titan-ops features/ovc-function/design.md#function-custom-domain).
+    Task EnqueueFunctionHostnameCreateAsync(FunctionAggregate function, FunctionHostname hostname, Guid requestId,
+        CancellationToken ct = default);
+    Task EnqueueFunctionHostnameDeleteAsync(FunctionAggregate function, FunctionHostname hostname, Guid requestId,
+        CancellationToken ct = default);
 
     // One command per suspend or resume request of a function (which one is Function.SuspensionSent), on its function
     // cluster (titan-ops features/ovc-function/design.md#function-lifecycle).

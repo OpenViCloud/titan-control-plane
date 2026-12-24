@@ -17,7 +17,7 @@ namespace Titan.Tests.Api;
 public class SuccessCodeSpecTests(OpenApiSpecTests.ApiFactory factory) : IClassFixture<OpenApiSpecTests.ApiFactory>
 {
     // Pinned to the operation count of api/openapi-v1.json, so an empty or shrunken scan fails instead of passing.
-    private const int PublicOperations = 82;
+    private const int PublicOperations = 85;
 
     private static readonly string EndpointsDir =
         Path.Combine(RepoRoot.ControlPlane, "Titan.Infrastructure", "Endpoints");
@@ -94,8 +94,8 @@ public class SuccessCodeSpecTests(OpenApiSpecTests.ApiFactory factory) : IClassF
             }
         }
 
-        // 16: the public creates of api/openapi-v1.json (eight 202, eight 201; the admin's are not in it).
-        Assert.True(creates.Count >= 16, $"only {creates.Count} creates with a body found: the scan reads nothing");
+        // 17: the public creates of api/openapi-v1.json (eight 202, nine 201; the admin's are not in it).
+        Assert.True(creates.Count >= 17, $"only {creates.Count} creates with a body found: the scan reads nothing");
         Assert.True(offenders.Count == 0, "A create answers more than its id: " + string.Join(" | ", offenders));
     }
 

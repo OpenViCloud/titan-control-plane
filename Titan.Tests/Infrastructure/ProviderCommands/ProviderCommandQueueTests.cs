@@ -110,6 +110,16 @@ public class ProviderCommandQueueTests
         return (function, function.WithVersion(handler));
     }
 
+    // A running function (a hostname goes only on a function with a Service) and one hostname on it.
+    private static (Function Function, FunctionHostname Hostname) AHostname(string clusterId = "fn-dev")
+    {
+        Function function = TestFunctions.AFunction(clusterId: clusterId);
+        function.Running();
+        Guid id = Guid.NewGuid();
+        function.AddHostname(id, CustomHostname.Parse("api.example.com"));
+        return (function, function.Hostnames.Single(h => h.Id == id));
+    }
+
     // Every kind stages the tenant whose resource it acts on, and template.sync none: a tenant's commands run one at a
     // time in each lane (titan-ops features/provider/design.md#tenant-lane). A new kind fails the first assertion until
     // it is here.
@@ -123,6 +133,7 @@ public class ProviderCommandQueueTests
         (Network network, FirewallRule rule) = ARule();
         LoadBalancer lb = ALoadBalancer();
         (Function function, FunctionVersion version) = AFunctionVersion();
+        (Function hostnameFunction, FunctionHostname hostname) = AHostname();
         Vm restoredVm = Vm.RestoreFromBackup(vm, "web-1-restored");
         Volume restoredVolume = Volume.RestoreFromBackup(volume, "data-1-restored");
         var expected = new Dictionary<string, Guid?>
@@ -149,6 +160,8 @@ public class ProviderCommandQueueTests
             // In the tenant's function lane (ProviderCommandKinds.Function).
             [ProviderCommandKinds.FunctionDeploy] = function.TenantId, [ProviderCommandKinds.FunctionDelete] = function.TenantId,
             [ProviderCommandKinds.FunctionSuspend] = function.TenantId, [ProviderCommandKinds.FunctionResume] = function.TenantId,
+            [ProviderCommandKinds.FunctionHostnameCreate] = hostnameFunction.TenantId,
+            [ProviderCommandKinds.FunctionHostnameDelete] = hostnameFunction.TenantId,
             [ProviderCommandKinds.ClusterBackup] = null,
             [ProviderCommandKinds.RestoreDrill] = null,
             // Leased on the drill's loop: a row with the tenant would sit in that tenant's command lane.
@@ -185,6 +198,8 @@ public class ProviderCommandQueueTests
         await queue.EnqueueFunctionDeployAsync(function, version, Guid.NewGuid());
         await queue.EnqueueFunctionDeleteAsync(function, Guid.NewGuid());
         await EnqueueSuspendAndResume(queue, function);
+        await queue.EnqueueFunctionHostnameCreateAsync(hostnameFunction, hostname, Guid.NewGuid());
+        await queue.EnqueueFunctionHostnameDeleteAsync(hostnameFunction, hostname, Guid.NewGuid());
         await queue.EnqueueClusterBackupAsync("mock", new DateOnly(2026, 11, 11));
         await queue.EnqueueRestoreDrillAsync("mock", new DateOnly(2026, 11, 11), "vm", Guid.NewGuid(), "vm-x", "web-1", "t-1", Guid.NewGuid());
         await queue.EnqueueVmRestoreAsync(vm, restoredVm, Guid.NewGuid(), ArchiveKey, "t-1", []);
@@ -213,6 +228,7 @@ public class ProviderCommandQueueTests
         (Network network, FirewallRule rule) = ARule();
         LoadBalancer lb = ALoadBalancer();
         (Function function, FunctionVersion version) = AFunctionVersion();
+        (Function hostnameFunction, FunctionHostname hostname) = AHostname();
         Vm restoredVm = Vm.RestoreFromBackup(vm, "web-1-restored");
         Volume restoredVolume = Volume.RestoreFromBackup(volume, "data-1-restored");
         var expected = new Dictionary<string, Guid?>
@@ -238,6 +254,8 @@ public class ProviderCommandQueueTests
             // A deploy and a delete of one function never run at once.
             [ProviderCommandKinds.FunctionDeploy] = function.Id, [ProviderCommandKinds.FunctionDelete] = function.Id,
             [ProviderCommandKinds.FunctionSuspend] = function.Id, [ProviderCommandKinds.FunctionResume] = function.Id,
+            [ProviderCommandKinds.FunctionHostnameCreate] = hostnameFunction.Id,
+            [ProviderCommandKinds.FunctionHostnameDelete] = hostnameFunction.Id,
             [ProviderCommandKinds.ClusterBackup] = null,
             [ProviderCommandKinds.RestoreDrill] = null,
             // The row holds the new VM or volume, whose create it is; the source keeps its own commands and backups.
@@ -274,6 +292,8 @@ public class ProviderCommandQueueTests
         await queue.EnqueueFunctionDeployAsync(function, version, Guid.NewGuid());
         await queue.EnqueueFunctionDeleteAsync(function, Guid.NewGuid());
         await EnqueueSuspendAndResume(queue, function);
+        await queue.EnqueueFunctionHostnameCreateAsync(hostnameFunction, hostname, Guid.NewGuid());
+        await queue.EnqueueFunctionHostnameDeleteAsync(hostnameFunction, hostname, Guid.NewGuid());
         await queue.EnqueueClusterBackupAsync("mock", new DateOnly(2026, 11, 11));
         await queue.EnqueueRestoreDrillAsync("mock", new DateOnly(2026, 11, 11), "vm", Guid.NewGuid(), "vm-x", "web-1", "t-1", Guid.NewGuid());
         await queue.EnqueueVmRestoreAsync(vm, restoredVm, Guid.NewGuid(), ArchiveKey, "t-1", []);
@@ -1511,6 +1531,16 @@ public class ProviderCommandQueueTests
             }
             case ProviderCommandKinds.FunctionResume:
                 return queue.EnqueueFunctionSuspensionAsync(AFunctionVersion("mock").Function, request);
+            case ProviderCommandKinds.FunctionHostnameCreate:
+            {
+                (Function function, FunctionHostname hostname) = AHostname("mock");
+                return queue.EnqueueFunctionHostnameCreateAsync(function, hostname, request);
+            }
+            case ProviderCommandKinds.FunctionHostnameDelete:
+            {
+                (Function function, FunctionHostname hostname) = AHostname("mock");
+                return queue.EnqueueFunctionHostnameDeleteAsync(function, hostname, request);
+            }
             case ProviderCommandKinds.ClusterBackup:
                 return queue.EnqueueClusterBackupAsync("mock", new DateOnly(2026, 11, 11));
             case ProviderCommandKinds.RestoreDrill:
@@ -1565,10 +1595,13 @@ public class ProviderCommandQueueTests
         { ProviderCommandKinds.FunctionRuntimeSync, ["image", "name", "requestId", "runtimeId"] },
         // OpenViCloud/titan-function-worker:resource/function/deploy.go and delete.go.
         { ProviderCommandKinds.FunctionDeploy, ["concurrency", "containerLimits", "cpu", "cronTimeoutSeconds", "env", "functionId", "handler", "image", "key", "maxInstances", "memoryMiB", "minInstances", "requestId", "schedule", "secrets", "tenantId", "tenantQuota", "timeoutSeconds", "versionId"] },
-        { ProviderCommandKinds.FunctionDelete, ["functionId", "requestId", "tenantId"] },
+        { ProviderCommandKinds.FunctionDelete, ["functionId", "hostnames", "requestId", "tenantId"] },
         // OpenViCloud/titan-function-worker:resource/function/suspend.go suspensionPayload.
         { ProviderCommandKinds.FunctionSuspend, ["functionId", "requestId", "tenantId"] },
         { ProviderCommandKinds.FunctionResume, ["functionId", "requestId", "tenantId"] },
+        // The worker's hostname handlers are written to these payloads (titan-ops features/ovc-function/design.md#function-custom-domain).
+        { ProviderCommandKinds.FunctionHostnameCreate, ["functionId", "hostname", "hostnameId", "requestId", "service", "tenantId"] },
+        { ProviderCommandKinds.FunctionHostnameDelete, ["functionId", "hostname", "hostnameId", "requestId", "tenantId"] },
         { ProviderCommandKinds.ClusterBackup, [] },
         { ProviderCommandKinds.RestoreDrill, ["externalId", "kind", "name", "projectName", "resourceId", "tenantId"] },
         { ProviderCommandKinds.VmRestore, ["backupKey", "diskSizeGb", "name", "projectName", "requestId", "sourceVmId", "tenantId", "vmId", "volumes"] },

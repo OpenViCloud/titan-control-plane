@@ -13,6 +13,7 @@ using FunctionAggregate = Titan.Domain.Aggregates.Function.Function;
 using FunctionRuntimeAggregate = Titan.Domain.Aggregates.FunctionRuntime.FunctionRuntime;
 using FunctionKey = Titan.Domain.Aggregates.Function.FunctionKey;
 using FunctionVersion = Titan.Domain.Aggregates.Function.FunctionVersion;
+using FunctionHostname = Titan.Domain.Aggregates.Function.FunctionHostname;
 using VolumeAggregate = Titan.Domain.Aggregates.Volume.Volume;
 using Titan.Domain.Repositories;
 
@@ -367,10 +368,33 @@ public class ProviderCommandQueue(IProviderCommandRepository repository, TimePro
                 key = function.KeyForDeploy is FunctionKey key ? new { generation = key.Generation, sha256 = key.Sha256 ?? "" } : null,
             }, ct);
 
+    // The hostnames still on Cloudflare and the cluster go with the function: the worker removes them before the Service.
     public Task EnqueueFunctionDeleteAsync(FunctionAggregate function, Guid requestId, CancellationToken ct = default) =>
         EnqueueAsync(FunctionDeleteKey(function.Id, requestId), ProviderCommandKinds.FunctionDelete, function.ClusterId,
             function.TenantId, resourceId: function.Id,
-            new { functionId = function.Id, requestId, tenantId = function.TenantId }, ct);
+            new { functionId = function.Id, requestId, tenantId = function.TenantId, hostnames = function.HostnamesForDelete.ToList() }, ct);
+
+    // A hostname's add and remove hold its function (resource_id), so they and the function's deploy or delete take turns.
+    // The add names the Knative Service the mapping points at.
+    public Task EnqueueFunctionHostnameCreateAsync(FunctionAggregate function, FunctionHostname hostname, Guid requestId,
+        CancellationToken ct = default) =>
+        EnqueueAsync(FunctionHostnameCreateKey(hostname.Id, requestId), ProviderCommandKinds.FunctionHostnameCreate,
+            function.ClusterId, function.TenantId, resourceId: function.Id,
+            new
+            {
+                functionId = function.Id, hostnameId = hostname.Id, requestId, tenantId = function.TenantId,
+                hostname = hostname.Hostname.Value, service = function.ExternalId,
+            }, ct);
+
+    public Task EnqueueFunctionHostnameDeleteAsync(FunctionAggregate function, FunctionHostname hostname, Guid requestId,
+        CancellationToken ct = default) =>
+        EnqueueAsync(FunctionHostnameDeleteKey(hostname.Id, requestId), ProviderCommandKinds.FunctionHostnameDelete,
+            function.ClusterId, function.TenantId, resourceId: function.Id,
+            new
+            {
+                functionId = function.Id, hostnameId = hostname.Id, requestId, tenantId = function.TenantId,
+                hostname = hostname.Hostname.Value,
+            }, ct);
 
     // A suspend when the function's last suspension sent is one, else a resume; the worker reads the ids alone and finds the
     // function's objects by them (OpenViCloud/titan-function-worker:resource/function/suspend.go).
@@ -390,6 +414,10 @@ public class ProviderCommandQueue(IProviderCommandRepository repository, TimePro
     internal static string FunctionDeleteKey(Guid functionId, Guid requestId) => $"function-delete-{functionId}-{requestId}";
     internal static string FunctionSuspendKey(Guid functionId, Guid requestId) => $"function-suspend-{functionId}-{requestId}";
     internal static string FunctionResumeKey(Guid functionId, Guid requestId) => $"function-resume-{functionId}-{requestId}";
+    // `function-hostname-{create,delete}-{hostnameId}-{requestId}`: the stuck-request query rebuilds them from the hostname's
+    // waiting request.
+    internal static string FunctionHostnameCreateKey(Guid hostnameId, Guid requestId) => $"function-hostname-create-{hostnameId}-{requestId}";
+    internal static string FunctionHostnameDeleteKey(Guid hostnameId, Guid requestId) => $"function-hostname-delete-{hostnameId}-{requestId}";
 
     // Kubernetes quantity of CPU in millicores.
     private static string Millicores(int millicores) => $"{millicores}m";

@@ -117,6 +117,11 @@ public class IntentRepeatDeclarationTests
             new RepeatCheck(typeof(FunctionKeyServiceTests), nameof(FunctionKeyServiceTests.Remove_OnAKeyedFunction_EnqueuesTheDeployWithoutAKey_AndWithoutAKeyIsARepeat)),
         [typeof(DeleteFunctionCommandHandler)] =
             new RepeatCheck(typeof(FunctionServiceTests), nameof(FunctionServiceTests.Delete_Repeated_OrOfADeletedOne_SendsNothing)),
+        [typeof(AddFunctionHostnameCommandHandler)] = new IdempotencyKey(),
+        [typeof(DeleteFunctionHostnameCommandHandler)] =
+            new RepeatCheck(typeof(FunctionHostnameServiceTests), nameof(FunctionHostnameServiceTests.Delete_AsksTheRemove_AndARepeatSendsNothing)),
+        [typeof(ExpireFunctionHostnamesCommandHandler)] =
+            new RepeatCheck(typeof(FunctionHostnameServiceTests), nameof(FunctionHostnameServiceTests.Expire_RunTwice_SendsOneRemove)),
 
         // ── catalog ──
         [typeof(SyncTemplatesCommandHandler)] =

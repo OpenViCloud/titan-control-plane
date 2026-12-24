@@ -319,9 +319,15 @@ builder.Services.AddScoped<Titan.Application.Commands.Billing.UsageRecord.Record
 builder.Services.AddScoped<Titan.Application.Queries.Compute.Function.GetFunctionLogsQueryHandler>();
 builder.Services.AddScoped<FunctionCmd.ObserveFunctionCommandHandler>();
 builder.Services.AddScoped<FunctionCmd.CleanFunctionCodeCommandHandler>();
+builder.Services.AddScoped<FunctionCmd.AddFunctionHostnameCommandHandler>();
+builder.Services.AddScoped<FunctionCmd.DeleteFunctionHostnameCommandHandler>();
+builder.Services.AddScoped<FunctionCmd.EndFunctionHostnameRequestCommandHandler>();
+builder.Services.AddScoped<FunctionCmd.ObserveFunctionHostnameCommandHandler>();
+builder.Services.AddScoped<FunctionCmd.ExpireFunctionHostnamesCommandHandler>();
 builder.Services.AddScoped<FunctionQry.ListFunctionsQueryHandler>();
 builder.Services.AddScoped<FunctionQry.GetFunctionQueryHandler>();
 builder.Services.AddScoped<FunctionQry.ListFunctionVersionsQueryHandler>();
+builder.Services.AddScoped<FunctionQry.ListFunctionHostnamesQueryHandler>();
 builder.Services.AddScoped<FunctionQry.ListReconcilableFunctionsQueryHandler>();
 builder.Services.AddScoped<FunctionQry.GetFunctionSecretValuesQueryHandler>();
 builder.Services.AddScoped<FunctionSecretCmd.CreateFunctionSecretCommandHandler>();
@@ -329,6 +335,7 @@ builder.Services.AddScoped<FunctionSecretCmd.AddFunctionSecretVersionCommandHand
 builder.Services.AddScoped<FunctionSecretCmd.DeleteFunctionSecretCommandHandler>();
 builder.Services.AddScoped<FunctionSecretQry.ListFunctionSecretsQueryHandler>();
 builder.Services.AddScoped<IScheduledJob, Titan.Infrastructure.Hosting.FunctionCodeCleanupService>();
+builder.Services.AddScoped<IScheduledJob, Titan.Infrastructure.Hosting.FunctionHostnameExpiryService>();
 builder.Services.AddScoped<VmSnapCmd.CreateVmSnapshotCommandHandler>();
 builder.Services.AddScoped<VmSnapCmd.RevertVmSnapshotCommandHandler>();
 builder.Services.AddScoped<VmSnapCmd.DeleteVmSnapshotCommandHandler>();

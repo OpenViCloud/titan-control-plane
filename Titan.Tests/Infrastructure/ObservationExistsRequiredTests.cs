@@ -30,7 +30,8 @@ public class ObservationExistsRequiredTests
     private const string Secret = "secret";
 
     public static readonly TheoryData<string> Routes =
-        ["Vm", "Volume", "VolumeSnapshot", "VmSnapshot", "Network", "FirewallRule", "LoadBalancer", "Template", "FunctionRuntime", "Function"];
+        ["Vm", "Volume", "VolumeSnapshot", "VmSnapshot", "Network", "FirewallRule", "LoadBalancer", "Template", "FunctionRuntime", "Function",
+         "FunctionHostname"];
 
     private readonly Mock<IVmRepository> _vms = new();
     private readonly Mock<IVolumeRepository> _volumes = new();
@@ -122,6 +123,14 @@ public class ObservationExistsRequiredTests
                 var ep = Factory.Create<ObserveFunctionEndpoint>(Route("functionId"),
                     new ObserveFunctionCommandHandler(_functions.Object), Config());
                 await ep.HandleAsync(new ObserveFunctionBody(exists), default);
+                return ep.HttpContext.Response.StatusCode;
+            }
+            case "FunctionHostname":
+            {
+                var ep = Factory.Create<ObserveFunctionHostnameEndpoint>(Route("functionId", "hostnameId"),
+                    new ObserveFunctionHostnameCommandHandler(_functions.Object), Config());
+                await ep.HandleAsync(new ObserveFunctionHostnameBody(exists,
+                    exists == true ? new FunctionHostnameObservedBody("Active") : null), default);
                 return ep.HttpContext.Response.StatusCode;
             }
             default:

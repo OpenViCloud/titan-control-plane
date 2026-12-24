@@ -64,6 +64,7 @@ public class TitanDbContext(DbContextOptions<TitanDbContext> options) : DbContex
     public DbSet<VmTemplate> VmTemplates => Set<VmTemplate>();
     public DbSet<FunctionRuntime> FunctionRuntimes => Set<FunctionRuntime>();
     public DbSet<Function> Functions => Set<Function>();
+    public DbSet<FunctionHostname> FunctionHostnames => Set<FunctionHostname>();
     public DbSet<FunctionSecret> FunctionSecrets => Set<FunctionSecret>();
     public DbSet<VmOffering> VmOfferings => Set<VmOffering>();
     public DbSet<FunctionSize> FunctionSizes => Set<FunctionSize>();
@@ -91,6 +92,7 @@ public class TitanDbContext(DbContextOptions<TitanDbContext> options) : DbContex
         configurationBuilder.Properties<NetworkName>().HaveConversion<NetworkNameConverter>();
         configurationBuilder.Properties<Ipv4Cidr>().HaveConversion<Ipv4CidrConverter>();
         configurationBuilder.Properties<FirewallCidr>().HaveConversion<FirewallCidrConverter>();
+        configurationBuilder.Properties<CustomHostname>().HaveConversion<CustomHostnameConverter>();
     }
 
     private sealed class RateConverter : ValueConverter<Rate, decimal>
@@ -111,6 +113,11 @@ public class TitanDbContext(DbContextOptions<TitanDbContext> options) : DbContex
     private sealed class FirewallCidrConverter : ValueConverter<FirewallCidr, string>
     {
         public FirewallCidrConverter() : base(c => c.Value, v => FirewallCidr.Parse(v)) { }
+    }
+
+    private sealed class CustomHostnameConverter : ValueConverter<CustomHostname, string>
+    {
+        public CustomHostnameConverter() : base(h => h.Value, v => CustomHostname.Parse(v)) { }
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
