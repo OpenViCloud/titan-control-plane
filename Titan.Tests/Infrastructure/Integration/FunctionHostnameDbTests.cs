@@ -14,8 +14,9 @@ namespace Titan.Tests.Infrastructure.Integration;
 
 /// What only Postgres can show of a function's custom hostnames (titan-ops features/ovc-function/design.md#function-custom-domain):
 /// the unique index that keeps one name on one function over every tenant until it is Deleted, and agrees with
-/// FunctionRepository.HostnameIsHeldAsync; two tenants adding one name at once; the expiry job's read; and the stuck-request
-/// view joining a waiting hostname to its command row (titan-ops architecture/resource-lifecycle.md#lost-and-stale).
+/// FunctionRepository.HostnameIsHeldAsync; two tenants adding one name at once; two adds of one tenant at once against its
+/// quota, on the tenant's lock; the expiry job's read; and the stuck-request view joining a waiting hostname to its command
+/// row (titan-ops architecture/resource-lifecycle.md#lost-and-stale).
 /// Category=Integration — its own CI step.
 [Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
@@ -123,6 +124,37 @@ public class FunctionHostnameDbTests(PostgresFixture pg)
         CustomHostname name = CustomHostname.Parse(_name);
         await using TitanDbContext db = pg.NewDbContext();
         Assert.Equal(1, await db.FunctionHostnames.CountAsync(h => h.Hostname == name));
+    }
+
+    // The quota spans the tenant: two adds at once on two of its functions take turns on the tenant's lock, so with four
+    // held one passes and the other is answered FUNCTION_HOSTNAME_QUOTA_EXCEEDED.
+    [Fact]
+    public async Task TwoAdds_AtOnce_OnTwoFunctionsOfATenantWithFourHostnames_LetOneThrough()
+    {
+        Guid tenant = Guid.NewGuid();
+        Function first = await StoredRunningFunctionAsync(tenant);
+        Function second = await StoredRunningFunctionAsync(tenant);
+        for (int i = 0; i < Function.MaxHostnamesPerTenant - 1; i++)
+        {
+            await AddThroughTheHandlerAsync(first, $"{i}{_name}");
+        }
+
+        Task<Guid>[] adds = [AddThroughTheHandlerAsync(first, $"a{_name}"), AddThroughTheHandlerAsync(second, $"b{_name}")];
+        try
+        {
+            await Task.WhenAll(adds);
+        }
+        catch
+        {
+            // Read each task below.
+        }
+
+        Assert.Equal(1, adds.Count(t => t.IsCompletedSuccessfully));
+        Task<Guid> refused = Assert.Single(adds, t => t.IsFaulted);
+        Assert.Equal("FUNCTION_HOSTNAME_QUOTA_EXCEEDED", ErrorStatus.For(refused.Exception!.InnerException).Code);
+        await using TitanDbContext db = pg.NewDbContext();
+        Assert.Equal(Function.MaxHostnamesPerTenant,
+            await db.FunctionHostnames.CountAsync(h => h.FunctionId == first.Id || h.FunctionId == second.Id));
     }
 
     // The worker's Done of the delete makes the hostname Deleted: the read and the index both let the name go.
