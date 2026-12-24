@@ -116,7 +116,7 @@ public class FunctionHostnameDbTests(PostgresFixture pg)
             // Read each task below.
         }
 
-        Assert.Single(adds, t => t.IsCompletedSuccessfully);
+        Assert.Equal(1, adds.Count(t => t.IsCompletedSuccessfully));
         Task<Guid> lost = Assert.Single(adds, t => t.IsFaulted);
         ErrorStatus answer = ErrorStatus.For(lost.Exception!.InnerException);
         Assert.Equal((409, ErrorStatus.FunctionHostnameTakenCode), (answer.Status, answer.Code));
