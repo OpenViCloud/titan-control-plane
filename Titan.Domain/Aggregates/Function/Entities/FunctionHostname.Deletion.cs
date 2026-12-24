@@ -49,8 +49,8 @@ public partial class FunctionHostname
         return true;
     }
 
-    /// The delete command gave up: the hostname rests again in the state the report carries, else the one it held, else
-    /// Unknown, with the reason. Ignored, returning false, when it names another operation than the delete it waits on.
+    /// The delete command gave up: the hostname rests again in the state the report carries, else the worker state Titan
+    /// last knew (InstanceStatus), else Unknown, with the reason. Ignored, returning false, when it names another operation than the delete it waits on.
     internal bool DeleteFailed(Guid operationId, FunctionHostnameStatus? status, string? reason, string? detail)
     {
         if (!IsWaitingOn(operationId, FunctionHostnameStatus.Deleting))

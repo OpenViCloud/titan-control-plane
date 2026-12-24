@@ -7,15 +7,17 @@ namespace Titan.Domain.Aggregates.Function;
 /// a custom hostname on Cloudflare and a domain claim and mapping on the function cluster, each named by the hostname
 /// itself, so it has no provider id of its own. A child of Function (titan-ops architecture/code-structure.md#child-entity):
 /// the function's delete taking every hostname with it is the function's invariant, so only the root reaches the methods
-/// below, through Function.AddHostname, DeleteHostname, Hostname*Succeeded, Hostname*Failed and MarkHostname*.
+/// below, through Function.AddHostname, DeleteHostname, Hostname*Succeeded, Hostname*Failed, MarkHostname* and, on the
+/// function's delete Done, EndWithItsFunction.
 public partial class FunctionHostname : IEntity
 {
     public Guid Id { get; private set; }
     public Guid FunctionId { get; private set; }
     public Guid TenantId { get; private set; }
     public CustomHostname Hostname { get; private set; } = default!;
-    /// The one status the API shows. Only an operation, a report ending it, or an observation at rest writes it, each
-    /// through the moves of FunctionHostname.Creation.cs, FunctionHostname.Deletion.cs and FunctionHostname.Observation.cs.
+    /// The one status the API shows. Only an operation, a report ending it, an observation at rest, or its function's
+    /// delete Done writes it, each through the moves of FunctionHostname.Creation.cs, FunctionHostname.Deletion.cs and
+    /// FunctionHostname.Observation.cs.
     public FunctionHostnameStatus Status { get; private set; }
     public FunctionHostnameOperation Operation { get; private set; } = FunctionHostnameOperation.None;
     public DateTimeOffset CreatedAt { get; private set; }
@@ -70,7 +72,7 @@ public partial class FunctionHostname : IEntity
     /// its name, so it counts until the customer deletes it.
     public bool OccupiesQuota => !IsDeletedOrDeleting;
 
-    /// Never Active, added longer ago than Function.HostnamesExpireUnactivatedAfter, and no operation waits.
+    /// Never Active, not Deleted, added longer ago than Function.HostnamesExpireUnactivatedAfter, and no operation waits.
     /// FunctionRepository.ListExpiredHostnamesAsync writes the same test in SQL.
     public bool IsExpiredAt(DateTimeOffset now) =>
         ActivatedAt == null && !IsWaiting && !IsDeleted && CreatedAt <= now - Function.HostnamesExpireUnactivatedAfter;

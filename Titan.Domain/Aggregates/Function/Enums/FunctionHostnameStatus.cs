@@ -3,7 +3,7 @@ namespace Titan.Domain.Aggregates.Function;
 /// The one status of a function's custom hostname, the only one the API shows
 /// (titan-ops features/ovc-function/design.md#function-custom-domain). Creating and Deleting say an operation waits on its
 /// command; WaitingForDns, WaitingForCertificate and Active are what the worker reads (FunctionHostname.IsWorkerStatus);
-/// the last four say what is not a resting hostname.
+/// the last four are not a state the worker reads.
 public enum FunctionHostnameStatus
 {
     Creating,

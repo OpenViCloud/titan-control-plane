@@ -1092,7 +1092,7 @@ public class InternalCallbackHostTests(InternalCallbackHostTests.CallbackHostFac
 
     // A hostname's add reported in the body the function worker sends, then the reconciler's observation, on the routes
     // under its function (titan-ops features/ovc-function/design.md#function-custom-domain): the state the worker saw is
-    // the hostname's, and its first Active is kept.
+    // the hostname's, and an Active marks when it was activated.
     [Fact]
     public async Task AHostnameAddDone_ThenAnObservationOfActive_InTheWorkersJson_Answer204_AndMoveTheHostname()
     {
