@@ -19,8 +19,9 @@ public class FunctionUrlOptions
         return $"{Scheme}://{externalId}.{Domain}";
     }
 
-    /// The name a customer points a custom hostname's CNAME at: the fallback origin of the function domain's zone, null
-    /// while no domain is configured (titan-ops features/ovc-function/design.md#function-custom-domain).
+    /// The name a customer points a custom hostname's CNAME at: the fallback origin of the Cloudflare zone of the
+    /// function domain, null while no domain is configured
+    /// (titan-ops features/ovc-function/design.md#function-custom-domain).
     public string? CustomHostnameTarget
     {
         get
