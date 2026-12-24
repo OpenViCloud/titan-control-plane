@@ -95,6 +95,16 @@ public class InputGateTests
         Assert.StartsWith(field, InputGate.RefusalOf(body.RootElement, []));
     }
 
+    // The customer portal tells this refusal from any other by these words.
+    [Theory]
+    [InlineData("a;b")]
+    [InlineData("drop table")]
+    [InlineData("a\u0001b")]
+    public void ARefusal_NamesTheField_AndWhatItMustNotContain(string value)
+    {
+        Assert.StartsWith("'name' must not contain ", InputGate.RefusalOf("name", value));
+    }
+
     // A dictionary's keys are the customer's text too, and a refused one is not repeated.
     [Theory]
     [InlineData("""{"env":{"A;B":"x"}}""", "A;B")]
