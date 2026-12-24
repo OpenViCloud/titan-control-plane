@@ -589,6 +589,8 @@ if (args.Contains("sync-templates"))
     return result.Outcome == TemplateSyncOutcome.AllSynced ? 0 : 1;
 }
 
+app.UseMiddleware<Titan.Infrastructure.Endpoints.SecurityHeadersMiddleware>();
+
 // Outside the exception handler, so a request that throws is counted with the code the handler answers, not the
 // 200 the response held when the exception passed.
 app.UseHttpMetrics();
