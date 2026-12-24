@@ -73,7 +73,7 @@ public partial class FunctionHostname : IEntity
     public bool OccupiesQuota => !IsDeletedOrDeleting;
 
     /// Never Active, not Deleted, added longer ago than Function.HostnamesExpireUnactivatedAfter, and no operation waits.
-    /// FunctionRepository.ListExpiredHostnamesAsync writes the same test in SQL.
+    /// FunctionRepository.ListWithExpiredHostnamesAsync writes the same test in SQL.
     public bool IsExpiredAt(DateTimeOffset now) =>
         ActivatedAt == null && !IsWaiting && !IsDeleted && CreatedAt <= now - Function.HostnamesExpireUnactivatedAfter;
 
