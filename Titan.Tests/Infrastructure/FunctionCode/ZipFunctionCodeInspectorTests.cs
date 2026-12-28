@@ -161,6 +161,68 @@ public sealed class ZipFunctionCodeInspectorTests : IDisposable
         Assert.Equal(first.Digest, second.Digest);
     }
 
+    // The golden diff id was computed with the code that wrote the tar to a file. The gzip's digest may differ.
+    [Fact]
+    public async Task TheTarsBytes_AreTheOnesPackedBeforeItWasStreamed()
+    {
+        FunctionCodeLayer layer = await Pack(Zip(
+            new Item("main.py", Text("def handler(e, c): return 'hi'")),
+            new Item("empty.txt", []),
+            new Item("bin/tool", Text("#!/bin/sh"), Executable | 0x8000),
+            new Item("data/block.bin", new byte[512]),
+            new Item("data/large.bin", new byte[300_001]),
+            new Item(string.Join('/', Enumerable.Repeat("directory-name", 12)) + "/m.py", Text("x"))));
+
+        Assert.Equal("sha256:c9e7049ab07e7e0823ca8fb3840cf890a245dee0ec919cd589756eb4ba18e923", layer.DiffId);
+    }
+
+    [Fact]
+    public async Task Packing_WritesOnlyTheCompressedLayer_NeverAnUncompressedTar()
+    {
+        Directory.CreateDirectory(_workDir);
+        var created = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var layerSeen = new ManualResetEventSlim();
+        using var watcher = new FileSystemWatcher(_workDir);
+        watcher.Created += (_, e) =>
+        {
+            created.Enqueue(e.Name!);
+            if (e.Name!.EndsWith(".tar.gz", StringComparison.Ordinal))
+            {
+                layerSeen.Set();
+            }
+        };
+        watcher.EnableRaisingEvents = true;
+
+        FunctionCodeLayer layer = await Pack(Zip(new Item("main.py", Text("x"))));
+
+        // Events come in order: once the layer's own is here, a file made before it has been reported too.
+        Assert.True(layerSeen.Wait(TimeSpan.FromSeconds(10)), "the watcher reports the layer");
+        Assert.Equal([Path.GetFileName(layer.Path)], created);
+    }
+
+    [Fact]
+    public async Task AZipThatUnpacksToTheLimitExactly_IsPacked_AndOneByteMoreIsNot()
+    {
+        FunctionCodeLayer layer = await Pack(ZerosZip(ZipFunctionCodeInspector.MaxUnpackedBytes));
+        Assert.Equal(ZipFunctionCodeInspector.MaxUnpackedBytes, layer.UnpackedBytes);
+
+        Assert.Contains("250 MiB", await Rejected(ZerosZip(ZipFunctionCodeInspector.MaxUnpackedBytes + 1)));
+    }
+
+    private string ZerosZip(long bytes)
+    {
+        string path = Path.Combine(_root, Guid.NewGuid().ToString("N") + ".zip");
+        using ZipArchive archive = CreateZip(path);
+        archive.CreateEntry("main.py").Open().Dispose();
+        using Stream s = archive.CreateEntry("zeros.bin", CompressionLevel.Fastest).Open();
+        var chunk = new byte[1 << 20];
+        for (long left = bytes; left > 0; left -= chunk.Length)
+        {
+            s.Write(chunk, 0, (int)Math.Min(left, chunk.Length));
+        }
+        return path;
+    }
+
     [Fact]
     public async Task AZipListingItsEntriesInAnotherOrder_GivesTheSameDiffId()
     {
@@ -338,7 +400,7 @@ public sealed class ZipFunctionCodeInspectorTests : IDisposable
     }
 
     [Fact]
-    public async Task AZipBomb_IsRejected_WhileUnpacking_WithoutLeavingItsTar()
+    public async Task AZipBomb_IsRejected_BeforeAnythingIsWritten()
     {
         string zip = Path.Combine(_root, "bomb.zip");
         using (var archive = CreateZip(zip))
@@ -356,6 +418,10 @@ public sealed class ZipFunctionCodeInspectorTests : IDisposable
         string message = await Rejected(zip);
 
         Assert.Contains("250 MiB", message);
+        string untouched = Path.Combine(_root, "untouched");
+        await Assert.ThrowsAsync<BusinessException>(
+            () => _inspector.PackAsync(zip, FunctionCodeLanguage.Python, "main.handler", untouched, CancellationToken.None));
+        Assert.False(Directory.Exists(untouched), "the zip is refused before anything is written");
     }
 
     [Fact]
