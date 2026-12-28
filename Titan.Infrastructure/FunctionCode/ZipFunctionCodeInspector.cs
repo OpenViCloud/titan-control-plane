@@ -9,8 +9,8 @@ using Titan.Domain.Exceptions;
 namespace Titan.Infrastructure.FunctionCode;
 
 /// The zip's checks and its code layer (titan-ops features/ovc-function/design.md#code-limits,
-/// titan-ops features/ovc-function/design.md#code-source). Everything goes through files under workDir: the pod's memory is
-/// smaller than what one zip may unpack to.
+/// titan-ops features/ovc-function/design.md#code-source). The unpacked bytes stay nowhere, neither in memory nor in a
+/// file: the kernel counts the cache of a file being written against the pod's memory limit.
 public sealed partial class ZipFunctionCodeInspector : IFunctionCodeInspector
 {
     public const string InvalidCode = "FUNCTION_CODE_INVALID";
@@ -36,24 +36,19 @@ public sealed partial class ZipFunctionCodeInspector : IFunctionCodeInspector
             throw Invalid("The zip is larger than 50 MiB.");
         }
 
-        Directory.CreateDirectory(workDir);
-        string stem = Path.Combine(workDir, "code-" + Guid.NewGuid().ToString("N"));
-        string tarPath = stem + ".tar";
-        string gzipPath = stem + ".tar.gz";
+        string gzipPath = Path.Combine(workDir, "code-" + Guid.NewGuid().ToString("N") + ".tar.gz");
         try
         {
             string zipSha256 = await Sha256OfFileAsync(zipPath, ct);
-            (long unpacked, int files) = await WriteTarAsync(zipPath, language, handlerFiles, tarPath, ct);
-            string diffId = await Sha256OfFileAsync(tarPath, ct);
-            await GzipAsync(tarPath, gzipPath, ct);
-            File.Delete(tarPath);
-            string digest = await Sha256OfFileAsync(gzipPath, ct);
+            (long unpacked, int files, string diffId, string digest) = await WriteLayerAsync(zipPath, language, handlerFiles, gzipPath, ct);
             return new FunctionCodeLayer(zipSha256, zipBytes, unpacked, files, diffId, digest, new FileInfo(gzipPath).Length, gzipPath);
         }
         catch
         {
-            File.Delete(tarPath);
-            File.Delete(gzipPath);
+            if (File.Exists(gzipPath))
+            {
+                File.Delete(gzipPath);
+            }
             throw;
         }
     }
@@ -81,8 +76,8 @@ public sealed partial class ZipFunctionCodeInspector : IFunctionCodeInspector
 
     private sealed record ZipItem(string Path, ZipArchiveEntry? Entry, bool IsDirectory, int UnixMode);
 
-    private static async Task<(long Unpacked, int Files)> WriteTarAsync(string zipPath, FunctionCodeLanguage language,
-        string[] handlerFiles, string tarPath, CancellationToken ct)
+    private static async Task<(long Unpacked, int Files, string DiffId, string Digest)> WriteLayerAsync(string zipPath,
+        FunctionCodeLanguage language, string[] handlerFiles, string gzipPath, CancellationToken ct)
     {
         await using FileStream zipStream = new(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
         try
@@ -104,22 +99,63 @@ public sealed partial class ZipFunctionCodeInspector : IFunctionCodeInspector
                 await RequireElfX8664Async(items.Single(i => i.Path == GoBootstrap).Entry!, ct);
             }
 
-            var budget = new UnpackBudget();
-            await using (FileStream tarStream = new(tarPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, useAsync: true))
-            await using (var tar = new TarWriter(tarStream, TarEntryFormat.Gnu, leaveOpen: true))
-            {
-                await WriteEntryAsync(tar, new ZipItem("", null, true, 0), language, budget, ct);
-                foreach (ZipItem item in items.OrderBy(i => TarName(i), StringComparer.Ordinal))
-                {
-                    await WriteEntryAsync(tar, item, language, budget, ct);
-                }
-            }
-            return (budget.Used, files);
+            // The first read only counts, so a zip over the limit is refused before anything is written, and the second
+            // read knows each entry's size: the tar writer refuses an entry of unknown size when its output cannot seek.
+            Dictionary<string, long> sizes = await UnpackedSizesAsync(items, ct);
+            Directory.CreateDirectory(Path.GetDirectoryName(gzipPath)!);
+            (string diffId, string digest) = await WriteTarGzAsync(items, sizes, language, gzipPath, ct);
+            return (sizes.Values.Sum(), files, diffId, digest);
         }
         catch (InvalidDataException)
         {
             throw Invalid("The file is not a readable zip archive.");
         }
+    }
+
+    /// The bytes each file really unpacks to, whatever the zip declares; stops at the limit across every entry.
+    private static async Task<Dictionary<string, long>> UnpackedSizesAsync(List<ZipItem> items, CancellationToken ct)
+    {
+        var sizes = new Dictionary<string, long>(StringComparer.Ordinal);
+        var buffer = new byte[81920];
+        long total = 0;
+        foreach (ZipItem item in items.Where(i => !i.IsDirectory))
+        {
+            long size = 0;
+            await using Stream data = item.Entry!.Open();
+            int read;
+            while ((read = await data.ReadAsync(buffer, ct)) > 0)
+            {
+                size += read;
+                total += read;
+                if (total > MaxUnpackedBytes)
+                {
+                    throw Invalid("The zip unpacks to more than 250 MiB.");
+                }
+            }
+            sizes[item.Path] = size;
+        }
+        return sizes;
+    }
+
+    /// Tar, gzip and both digests in one pass: the diff id of the tar's bytes, the digest of the gzip's.
+    private static async Task<(string DiffId, string Digest)> WriteTarGzAsync(List<ZipItem> items, Dictionary<string, long> sizes,
+        FunctionCodeLanguage language, string gzipPath, CancellationToken ct)
+    {
+        using var tarSha = SHA256.Create();
+        using var gzipSha = SHA256.Create();
+        await using (FileStream file = new(gzipPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+        await using (var gzipHashed = new CryptoStream(file, gzipSha, CryptoStreamMode.Write))
+        await using (var gzip = new GZipStream(gzipHashed, CompressionLevel.Optimal))
+        await using (var tarHashed = new CryptoStream(gzip, tarSha, CryptoStreamMode.Write))
+        await using (var tar = new TarWriter(tarHashed, TarEntryFormat.Gnu))
+        {
+            await WriteEntryAsync(tar, new ZipItem("", null, true, 0), sizes, language, ct);
+            foreach (ZipItem item in items.OrderBy(i => TarName(i), StringComparer.Ordinal))
+            {
+                await WriteEntryAsync(tar, item, sizes, language, ct);
+            }
+        }
+        return (Sha256Text(tarSha.Hash!), Sha256Text(gzipSha.Hash!));
     }
 
     /// The entry count of the end of central directory record (zip64 too), or null when there is none to read: ZipArchive
@@ -273,8 +309,8 @@ public sealed partial class ZipFunctionCodeInspector : IFunctionCodeInspector
     private static string TarName(ZipItem item) =>
         item.Path.Length == 0 ? LayerRoot : LayerRoot + item.Path + (item.IsDirectory ? "/" : "");
 
-    private static async Task WriteEntryAsync(TarWriter tar, ZipItem item, FunctionCodeLanguage language, UnpackBudget budget,
-        CancellationToken ct)
+    private static async Task WriteEntryAsync(TarWriter tar, ZipItem item, Dictionary<string, long> sizes,
+        FunctionCodeLanguage language, CancellationToken ct)
     {
         // GNU format with atime and ctime pinned: PAX headers carry the writer's pid and the current time, and ustar refuses
         // a long path. Same zip ⇒ same tar bytes ⇒ same diff id.
@@ -295,8 +331,7 @@ public sealed partial class ZipFunctionCodeInspector : IFunctionCodeInspector
             return;
         }
         await using Stream data = item.Entry!.Open();
-        // Not seekable, so the writer counts what it copies instead of trusting the length the zip declares.
-        entry.DataStream = new BudgetedStream(data, budget);
+        entry.DataStream = new SizedStream(data, sizes[item.Path]);
         await tar.WriteEntryAsync(entry, ct);
     }
 
@@ -310,20 +345,14 @@ public sealed partial class ZipFunctionCodeInspector : IFunctionCodeInspector
         return (item.UnixMode & 0b001_001_001) != 0 ? ExecutableMode : RegularFileMode;
     }
 
-    private static async Task GzipAsync(string tarPath, string gzipPath, CancellationToken ct)
-    {
-        await using FileStream source = new(tarPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
-        await using FileStream target = new(gzipPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
-        await using var gzip = new GZipStream(target, CompressionLevel.Optimal, leaveOpen: true);
-        await source.CopyToAsync(gzip, ct);
-    }
-
     private static async Task<string> Sha256OfFileAsync(string path, CancellationToken ct)
     {
         await using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
         byte[] hash = await SHA256.HashDataAsync(stream, ct);
-        return "sha256:" + Convert.ToHexStringLower(hash);
+        return Sha256Text(hash);
     }
+
+    private static string Sha256Text(byte[] hash) => "sha256:" + Convert.ToHexStringLower(hash);
 
     private static BusinessException Invalid(string reason) => new(InvalidCode, reason);
 
@@ -335,21 +364,19 @@ public sealed partial class ZipFunctionCodeInspector : IFunctionCodeInspector
     [GeneratedRegex(@"^[A-Za-z]:", RegexOptions.CultureInvariant)]
     private static partial Regex DriveLetter();
 
-    private sealed class UnpackBudget
+    /// A forward-only stream whose length is known. CanSeek says so to the tar writer, which then writes the entry's size
+    /// first and copies the data through.
+    private sealed class SizedStream(Stream inner, long length) : Stream
     {
-        public long Used;
-    }
+        private long _read;
 
-    /// Counts the bytes really unpacked, across every entry of one zip, and stops at the limit.
-    private sealed class BudgetedStream(Stream inner, UnpackBudget budget) : Stream
-    {
         public override bool CanRead => true;
-        public override bool CanSeek => false;
+        public override bool CanSeek => true;
         public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
+        public override long Length => length;
         public override long Position
         {
-            get => throw new NotSupportedException();
+            get => _read;
             set => throw new NotSupportedException();
         }
 
@@ -365,11 +392,7 @@ public sealed partial class ZipFunctionCodeInspector : IFunctionCodeInspector
 
         private int Count(int read)
         {
-            budget.Used += read;
-            if (budget.Used > MaxUnpackedBytes)
-            {
-                throw Invalid("The zip unpacks to more than 250 MiB.");
-            }
+            _read += read;
             return read;
         }
 
