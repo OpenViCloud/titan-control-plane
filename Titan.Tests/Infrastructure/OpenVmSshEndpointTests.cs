@@ -157,11 +157,11 @@ public class OpenVmSshEndpointTests
         await using var incus = await FakeIncusExecServer.StartAsync(titan.Fingerprint);
         incus.Behaviour = FakeIncusExecServer.Mode.StallsThenEndsWithoutOutput;
         _clusters.Clusters.Add(IncusTestKit.Cluster("local-mac", incus.Endpoint, incus.Fingerprint));
-        var clock = new FakeTimeProvider();
+        var clock = new BannerClock();
 
         Task handled = Endpoint(upgrade: true, new IncusClientFactory(store), clock).HandleAsync(CancellationToken.None);
-        await incus.CommandStarted.Task.WaitAsync(RealWait);
-        await AdvanceAsync(clock, TimeSpan.FromSeconds(6));
+        await clock.BannerWaitStarted.Task.WaitAsync(RealWait);
+        clock.Advance(TimeSpan.FromSeconds(6));
         incus.EndStalledCommand();
 
         var refused = await Assert.ThrowsAsync<BusinessException>(() => handled.WaitAsync(RealWait));
@@ -174,7 +174,7 @@ public class OpenVmSshEndpointTests
     }
 
     // A command still silent when BannerWait is over is not refused: the session opens (here the upgrade itself, which
-    // this rig does not serve) and is recorded, at 30 s (one more step of the fake clock is tolerated).
+    // this rig does not serve) and is recorded, at 30 s.
     [Fact]
     public async Task ACommandSilentForTheWholeBannerWait_OpensTheSession_AfterThirtySeconds()
     {
@@ -183,37 +183,36 @@ public class OpenVmSshEndpointTests
         await using var incus = await FakeIncusExecServer.StartAsync(titan.Fingerprint);
         incus.Behaviour = FakeIncusExecServer.Mode.Silent;
         _clusters.Clusters.Add(IncusTestKit.Cluster("local-mac", incus.Endpoint, incus.Fingerprint));
-        var clock = new FakeTimeProvider();
+        var clock = new BannerClock();
 
         Task handled = Endpoint(upgrade: true, new IncusClientFactory(store), clock).HandleAsync(CancellationToken.None);
-        await incus.CommandStarted.Task.WaitAsync(RealWait);
-        await AdvanceAsync(clock, TimeSpan.FromSeconds(29));
+        await clock.BannerWaitStarted.Task.WaitAsync(RealWait);
+        clock.Advance(TimeSpan.FromSeconds(29));
+        await Task.Delay(200);
         Assert.False(handled.IsCompleted);
         Assert.Empty(_activity.Events);
 
-        int more = 0;
-        while (!handled.IsCompleted && more < 10)
-        {
-            clock.Advance(TimeSpan.FromSeconds(1));
-            more++;
-            await Task.Delay(200);
-        }
+        clock.Advance(TimeSpan.FromSeconds(1));
+
         await Assert.ThrowsAsync<NotSupportedException>(() => handled.WaitAsync(RealWait));
-        Assert.InRange(more, 1, 2);
         Assert.Single(_activity.Events);
     }
 
     private static readonly TimeSpan RealWait = TimeSpan.FromSeconds(20);
 
-    // Moves the clock a second at a time with a real pause before and between the steps, so the endpoint's delay,
-    // which starts just after the command, is most likely running before the first step.
-    private static async Task AdvanceAsync(FakeTimeProvider clock, TimeSpan by)
+    // Says when the endpoint has started its BannerWait: time moved before that does not count towards it.
+    private sealed class BannerClock : FakeTimeProvider
     {
-        await Task.Delay(100);
-        for (var moved = TimeSpan.Zero; moved < by; moved += TimeSpan.FromSeconds(1))
+        public TaskCompletionSource BannerWaitStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
-            clock.Advance(TimeSpan.FromSeconds(1));
-            await Task.Delay(20);
+            ITimer timer = base.CreateTimer(callback, state, dueTime, period);
+            if (dueTime == OpenVmSshEndpoint.BannerWait)
+            {
+                BannerWaitStarted.TrySetResult();
+            }
+            return timer;
         }
     }
 
