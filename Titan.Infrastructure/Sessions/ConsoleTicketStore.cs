@@ -102,6 +102,6 @@ public sealed partial class ConsoleTicketStore(TitanDbContext db, TimeProvider c
         return rows.SingleOrDefault();
     }
 
-    [GeneratedRegex(TicketPattern)]
+    [GeneratedRegex("^ovct_[A-Za-z0-9_-]{43}\\z")]
     private static partial Regex TicketShape();
 }

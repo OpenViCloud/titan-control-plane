@@ -14,8 +14,8 @@ public class GetActivityEndpoint(ListActivityEventsQueryHandler listActivity) : 
 
     public override async Task HandleAsync(CancellationToken ct)
     {
-        // Absent/invalid limit → 0, which the handler maps to its default; over-cap is clamped there.
-        var limit = Query<int>("limit", isRequired: false);
+        // Absent limit → 0, which the handler maps to its default; over-cap is clamped there.
+        var limit = OptionalQuery.Of<int>(HttpContext.Request, "limit") ?? 0;
         await SendOkAsync(await listActivity.HandleAsync(new ListActivityEventsQuery(limit), ct), ct);
     }
 }

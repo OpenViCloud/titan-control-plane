@@ -15,7 +15,7 @@ public class ListAdminNetworksEndpoint(ListAdminNetworksQueryHandler handler) : 
 
     public override async Task HandleAsync(CancellationToken ct)
     {
-        var tenantId = Query<Guid?>("tenantId", isRequired: false);
+        var tenantId = OptionalQuery.Of<Guid>(HttpContext.Request, "tenantId");
         await SendAsync(await handler.HandleAsync(new ListAdminNetworksQuery(tenantId), ct), cancellation: ct);
     }
 }

@@ -15,7 +15,7 @@ public class ListAuditLogEndpoint(ListAdminAuditLogQueryHandler listAuditLog) : 
 
     public override async Task HandleAsync(CancellationToken ct)
     {
-        var limit = Query<int>("limit", isRequired: false);
+        var limit = OptionalQuery.Of<int>(HttpContext.Request, "limit") ?? 0;
         await SendAsync(await listAuditLog.HandleAsync(new ListAdminAuditLogQuery(limit), ct), cancellation: ct);
     }
 }

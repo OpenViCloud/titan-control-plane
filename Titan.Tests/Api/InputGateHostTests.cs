@@ -260,4 +260,42 @@ public class InputGateHostTests(FunctionUploadHostTests.FunctionHostFactory fact
         using JsonDocument envelope = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.StartsWith(expected, envelope.RootElement.GetProperty("title").GetString());
     }
+
+    // The web server keeps %2F in a route value, so the gate reads it as the slash it stands for.
+    [Fact]
+    public async Task ACommentOpener_WhoseSlashIsEscapedInThePath_Is400()
+    {
+        HttpClient client = await TenantClientAsync();
+
+        await AssertRefusedAsync(await client.DeleteAsync("/v1/tenant/function-secrets/a%2F*b"), "a/*b");
+    }
+
+    [Fact]
+    public async Task ALimitThatIsNotANumber_Is400_AndNoLimitIsNot()
+    {
+        HttpClient client = await TenantClientAsync();
+
+        await AssertRefusedAsync(await client.GetAsync("/v1/tenant/activity?limit=zzz"), "zzz");
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/v1/tenant/activity?limit=5")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/v1/tenant/activity")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("""{"runtime":"python3.15","memoryMiB":"big"}""", "memoryMiB")]
+    [InlineData("""{"runtime":"python3.15","env":{"A":5}}""", "env")]
+    [InlineData("[1]", "not a JSON object")]
+    [InlineData("{", "not valid JSON")]
+    public async Task TheUploadsConfigPart_SaysWhatIsWrongWithIt(string config, string expected)
+    {
+        HttpClient client = await TenantClientAsync();
+        var form = new MultipartFormDataContent { { new StringContent(config, Encoding.UTF8, "application/json"), "config" } };
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/v1/tenant/functions/{Guid.NewGuid()}/versions") { Content = form };
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+
+        HttpResponseMessage response = await client.SendAsync(request);
+
+        await AssertRefusedAsync(response, "System.");
+        using JsonDocument envelope = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Contains(expected, envelope.RootElement.GetProperty("title").GetString());
+    }
 }

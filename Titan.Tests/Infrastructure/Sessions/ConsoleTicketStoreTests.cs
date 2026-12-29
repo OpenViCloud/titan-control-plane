@@ -31,6 +31,7 @@ public class ConsoleTicketStoreTests
     [InlineData("ovct_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", false)]
     [InlineData("ovct_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", false)]
     [InlineData("ovct_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=", false)]
+    [InlineData(Ticket + "\n", false)]
     [InlineData("", false)]
     [InlineData(null, false)]
     public void AWellFormedTicket_IsOvctAndFortyThreeBase64UrlCharacters(string? ticket, bool wellFormed)

@@ -141,21 +141,23 @@ public class UploadFunctionVersionEndpoint(UploadFunctionVersionCommandHandler h
 
     private static UploadFunctionVersionConfig ParseConfig(string json)
     {
+        using JsonDocument document = ParseJson(json);
+        // InputGateMiddleware reads no form.
+        string? refusal = InputGate.RefusalOf(document.RootElement, [EnvIsFreeText.Field]);
+        if (refusal != null)
+        {
+            throw Invalid(refusal);
+        }
         UploadFunctionVersionConfig? config;
         try
         {
-            // InputGateMiddleware reads no form.
-            using JsonDocument document = JsonDocument.Parse(json);
-            string? refusal = InputGate.RefusalOf(document.RootElement, [EnvIsFreeText.Field]);
-            if (refusal != null)
-            {
-                throw Invalid(refusal);
-            }
             config = document.Deserialize<UploadFunctionVersionConfig>(Json);
         }
-        catch (JsonException)
+        catch (JsonException e)
         {
-            throw Invalid("The config part is not valid JSON.");
+            throw Invalid(e.Path is null or "$"
+                ? "The config part is not a JSON object with the fields this route takes."
+                : WrongType.OfJson(e.Path));
         }
         if (config == null) throw Invalid("The config part is empty.");
 
@@ -165,6 +167,18 @@ public class UploadFunctionVersionEndpoint(UploadFunctionVersionCommandHandler h
             throw Invalid(string.Join("; ", result.Errors.Select(e => e.ErrorMessage)));
         }
         return config;
+    }
+
+    private static JsonDocument ParseJson(string json)
+    {
+        try
+        {
+            return JsonDocument.Parse(json);
+        }
+        catch (JsonException)
+        {
+            throw Invalid("The config part is not valid JSON.");
+        }
     }
 
     private static async Task<string> ReadTextAsync(Stream body, CancellationToken ct)

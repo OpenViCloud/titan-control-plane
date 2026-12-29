@@ -15,7 +15,7 @@ public class ListActivityEventsQueryHandler(IActivityEventRepository repo, ICurr
         var limit = query.Limit;
 
         var tenantId = currentUser.RequireTenantId();
-        // limit <= 0 (missing/invalid query param) falls back to the default; anything above the cap
+        // limit <= 0 (or no limit sent) falls back to the default; anything above the cap
         // is clamped so a caller cannot ask for an unbounded page.
         var clamped = Math.Clamp(limit <= 0 ? DefaultLimit : limit, 1, MaxLimit);
         var events = await repo.ListByTenantAsync(tenantId, clamped, ct);

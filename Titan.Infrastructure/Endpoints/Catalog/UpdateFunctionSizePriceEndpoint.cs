@@ -1,7 +1,9 @@
+using System.Globalization;
 using FastEndpoints;
 using FluentValidation;
 using Titan.Application.Commands.Catalog.FunctionSize;
 using Titan.Application.Commands.Catalog.FunctionSize.Contracts;
+using Titan.Application.Exceptions;
 
 namespace Titan.Infrastructure.Endpoints.Catalog;
 
@@ -17,7 +19,11 @@ public class UpdateFunctionSizePriceEndpoint(UpdateFunctionSizePriceCommandHandl
 
     public override async Task HandleAsync(UpdateFunctionSizePriceRequest req, CancellationToken ct)
     {
-        await handler.HandleAsync(new UpdateFunctionSizePriceCommand(Route<int>("memoryMiB"), req.PricePerHour), ct);
+        if (!int.TryParse(Route<string>("memoryMiB"), NumberStyles.None, CultureInfo.InvariantCulture, out int memoryMiB))
+        {
+            throw new BadRequestException("VALIDATION_ERROR", WrongType.OfParameter("memoryMiB"));
+        }
+        await handler.HandleAsync(new UpdateFunctionSizePriceCommand(memoryMiB, req.PricePerHour), ct);
         await SendNoContentAsync(ct);
     }
 }

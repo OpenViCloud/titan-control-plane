@@ -16,10 +16,13 @@ public class CreateVmConsoleTicketValidator : Validator<CreateVmConsoleTicketReq
 {
     public CreateVmConsoleTicketValidator()
     {
+        const string message = "Ticket must be ovct_ followed by 43 base64url characters.";
+        // The pattern is what the API document shows; its $ also passes a line break at the end, IsWellFormed does not.
         RuleFor(x => x.Ticket)
+            .Cascade(CascadeMode.Stop)
             .NotEmpty()
-            .Matches(ConsoleTicketStore.TicketPattern)
-            .WithMessage("Ticket must be ovct_ followed by 43 base64url characters.");
+            .Matches(ConsoleTicketStore.TicketPattern).WithMessage(message)
+            .Must(ConsoleTicketStore.IsWellFormed).WithMessage(message);
     }
 }
 
