@@ -144,6 +144,27 @@ public class FunctionUploadHostTests(FunctionUploadHostTests.FunctionHostFactory
         Assert.Equal(0, await VersionRowsAsync(function.Id));
     }
 
+    // FastEndpoints answers a JsonException of the handler as it does one of the request's body: a 400 nobody logs.
+    [Fact]
+    public async Task AStoredEnvThatCannotBeRead_Is500_NotTheCallersFault()
+    {
+        (HttpClient client, Function function) = await ClientWithAFunctionAsync();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TitanDbContext>();
+            Function stored = await db.Functions.Include(f => f.Versions).SingleAsync(f => f.Id == function.Id);
+            stored.WithVersion();
+            await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"""UPDATE core.function_versions SET env = jsonb_build_object('A', 5) WHERE function_id = {function.Id}""");
+        }
+
+        HttpResponseMessage response = await client.GetAsync($"/v1/tenant/functions/{function.Id}/versions");
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal("INTERNAL_ERROR", await CodeOfAsync(response));
+    }
+
     private static HttpRequestMessage UploadFrom(Guid functionId, string config)
     {
         var form = new MultipartFormDataContent { { new StringContent(config, System.Text.Encoding.UTF8, "application/json"), "config" } };

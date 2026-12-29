@@ -15,7 +15,7 @@ public class ListAdminVmsEndpoint(ListAdminVmsQueryHandler handler) : EndpointWi
 
     public override async Task HandleAsync(CancellationToken ct)
     {
-        var tenantId = Query<Guid?>("tenantId", isRequired: false);
+        var tenantId = OptionalQuery.Of<Guid>(HttpContext.Request, "tenantId");
         await SendAsync(await handler.HandleAsync(new ListAdminVmsQuery(tenantId), ct), cancellation: ct);
     }
 }

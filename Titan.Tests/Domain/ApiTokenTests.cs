@@ -120,4 +120,11 @@ public class ApiTokenTests
         Assert.Equal(Create().SecretHash, ApiTokenSecret.HashOf(Secret));
         Assert.NotEqual(ApiTokenSecret.HashOf(Secret), ApiTokenSecret.HashOf(Secret.Replace('A', 'B')));
     }
+
+    [Fact]
+    public void ASecretWithALineBreakAtItsEnd_IsNotWellFormed()
+    {
+        Assert.True(ApiTokenSecret.IsWellFormed(Secret));
+        Assert.False(ApiTokenSecret.IsWellFormed(Secret + "\n"));
+    }
 }

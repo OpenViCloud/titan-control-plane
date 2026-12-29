@@ -16,6 +16,6 @@ public sealed partial record ApiTokenSecret : ValueObject
     public static string HashOf(string secret) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(secret)));
 
-    [GeneratedRegex("^ovc_[A-Za-z0-9_-]{43}$")]
+    [GeneratedRegex("^ovc_[A-Za-z0-9_-]{43}\\z")]
     private static partial Regex SecretShape();
 }

@@ -643,16 +643,24 @@ app.UseMiddleware<IdempotencyMiddleware>();
 
 app.UseFastEndpoints(c =>
 {
-    c.Endpoints.Configurator = ep => ep.Options(x => x.RequireAuthorization());
-    c.Errors.ResponseBuilder = (failures, ctx, statusCode) => new
+    c.Endpoints.Configurator = ep =>
     {
-        status = statusCode,
-        title = string.Join("; ", failures.Select(f => f.ErrorMessage)),
-        code = "VALIDATION_ERROR"
+        ep.Options(x => x.RequireAuthorization());
+        ep.PreProcessor<RequestBound>(Order.Before);
+    };
+    c.Errors.ResponseBuilder = (failures, ctx, statusCode) =>
+    {
+        RequestBound.ThrowIfOurs(ctx, failures);
+        return new
+        {
+            status = statusCode,
+            title = string.Join("; ", failures.Select(f => f.ErrorMessage)),
+            code = "VALIDATION_ERROR"
+        };
     };
     // The framework's own sentences name .NET types, and the second repeats the value
     // (titan-ops architecture/http-contract.md#error-envelope).
-    c.Binding.JsonExceptionTransformer = ex => new FluentValidation.Results.ValidationFailure(ex.Path, WrongType.OfJson(ex.Path));
+    c.Binding.JsonExceptionTransformer = RequestBound.FailureOf;
     c.Binding.FailureMessage = (_, name, _) => WrongType.OfParameter(name);
 });
 

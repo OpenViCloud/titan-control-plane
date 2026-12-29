@@ -42,7 +42,9 @@ public sealed class InputGateMiddleware(RequestDelegate next)
     {
         foreach (var (name, value) in request.RouteValues)
         {
-            string? refusal = InputGate.RefusalOf(name, value?.ToString() ?? "");
+            // The web server decodes every escape of a path but this one.
+            string text = (value?.ToString() ?? "").Replace("%2F", "/", StringComparison.OrdinalIgnoreCase);
+            string? refusal = InputGate.RefusalOf(name, text);
             if (refusal != null)
             {
                 return refusal;

@@ -1,4 +1,5 @@
 using System.Reflection;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Titan.Domain.Exceptions;
@@ -114,5 +115,15 @@ public class ErrorStatusTests
 
             Assert.False(replacedByTheEdge.Contains(error.Status), $"{type.Name} maps to {error.Status}");
         }
+    }
+
+    [Fact]
+    public void ABodyOverTheWebServersLimit_Is413_AndAnotherBadRequestOfItIsNot()
+    {
+        ErrorStatus tooLarge = ErrorStatus.For(new BadHttpRequestException("Request body too large. The max request body size is 30000000 bytes.", 413));
+
+        Assert.Equal((413, ErrorStatus.RequestTooLargeCode), (tooLarge.Status, tooLarge.Code));
+        Assert.DoesNotContain("30000000", tooLarge.Title);
+        Assert.Equal(500, ErrorStatus.For(new BadHttpRequestException("Unexpected end of request content.", 400)).Status);
     }
 }

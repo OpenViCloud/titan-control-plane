@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Titan.Domain.Aggregates.ProviderCommand;
@@ -13,6 +14,10 @@ public record ErrorStatus(int Status, string Code, string Title)
 {
     public const string InternalErrorCode = "INTERNAL_ERROR";
     private const string InternalErrorTitle = "Something went wrong on our side.";
+
+    /// The web server stopped reading a body at its own limit. A route with a RequestBodyLimit answers with its own code.
+    public const string RequestTooLargeCode = "REQUEST_TOO_LARGE";
+    private const string RequestTooLargeTitle = "The request body is too large.";
 
     /// Two identical requests at the same instant both enqueue the same provider command key; the second commit hits
     /// the unique index (titan-ops architecture/provider-and-worker.md#provider-command-key). The first request did the work.
@@ -40,6 +45,7 @@ public record ErrorStatus(int Status, string Code, string Title)
         ForbiddenException e           => new ErrorStatus(403, e.Code, e.Message),
         BadRequestException e          => new ErrorStatus(400, e.Code, e.Message),
         PayloadTooLargeException e     => new ErrorStatus(413, e.Code, e.Message),
+        BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } => new ErrorStatus(413, RequestTooLargeCode, RequestTooLargeTitle),
         ServiceUnavailableException e  => new ErrorStatus(503, e.Code, e.Message),
         DbUpdateConcurrencyException e when TouchesAProviderCommand(e) => new ErrorStatus(409, RequestInProgressCode, RequestInProgressTitle),
         DbUpdateException e when IsProviderCommandKeyClash(e) => new ErrorStatus(409, RequestInProgressCode, RequestInProgressTitle),
