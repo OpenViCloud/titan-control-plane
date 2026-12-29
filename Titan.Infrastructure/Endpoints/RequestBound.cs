@@ -6,8 +6,7 @@ using Microsoft.AspNetCore.Http;
 namespace Titan.Infrastructure.Endpoints;
 
 /// Tells a JsonException of the caller's body from one the handler threw over text of our own. FastEndpoints catches
-/// both around the endpoint and answers 400 without a log line; the second is a 500 that is logged
-/// (titan-ops architecture/http-contract.md#error-envelope).
+/// both around the endpoint and answers 400 without a log line; the second is a 500 that is logged.
 public sealed class RequestBound : IGlobalPreProcessor
 {
     private static readonly object Key = new();
@@ -26,7 +25,7 @@ public sealed class RequestBound : IGlobalPreProcessor
     public static ValidationFailure FailureOf(JsonException exception) =>
         new(exception.Path, WrongType.OfJson(exception.Path)) { CustomState = exception };
 
-    /// Throws when one of the failures is a JsonException from after the binding.
+    /// Throws when one of the failures is a JsonException from the handler.
     public static void ThrowIfOurs(HttpContext context, IEnumerable<ValidationFailure> failures)
     {
         if (!context.Items.ContainsKey(Key))
