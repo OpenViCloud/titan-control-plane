@@ -61,9 +61,6 @@ internal sealed class FakeIncusExecServer : IAsyncDisposable
     public string Fingerprint { get; }
     public Mode Behaviour { get; set; } = Mode.Echo;
 
-    // Set once the guest command runs; a test moving a fake clock waits on it.
-    public TaskCompletionSource CommandStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
     // Ends the command of StallsThenEndsWithoutOutput.
     public void EndStalledCommand() => _stallEnds.TrySetResult();
     private readonly TaskCompletionSource _stallEnds = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -290,7 +287,6 @@ internal sealed class FakeIncusExecServer : IAsyncDisposable
         WebSocket stdin = operation.Sockets["0"];
         WebSocket stdout = operation.Sockets["1"];
         WebSocket stderr = operation.Sockets["2"];
-        CommandStarted.TrySetResult();
         if (Behaviour == Mode.EndsWithoutOutput)
         {
             await EndAsync(operation, stdout, stderr, exitCode: 1);
