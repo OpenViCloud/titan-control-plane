@@ -17,7 +17,7 @@ public class GetTenantInvoiceQueryHandler(
         var mutation = await mutationRepo.GetForRefAsync(
             WalletMutation.InvoiceRefType, invoice.Id, ct);
 
-        return InvoiceDetailQueryResult.From(
+        return InvoiceDetailQueryResult.ForTenant(
             invoice, DateTimeOffset.UtcNow, mutation is null ? null : InvoicePaymentStates.From(mutation.Status));
     }
 }

@@ -10,4 +10,10 @@ public class ReconcilerLivenessOptions
     /// 2 minutes, so a few missed ticks are tolerated and a stopped worker shows within minutes.
     /// </summary>
     public int StaleMinutes { get; set; } = 10;
+
+    /// <summary>
+    /// Whether the function clusters count. False only where the function cluster may be off while the rest runs: its last
+    /// poll would then keep the check Unhealthy.
+    /// </summary>
+    public bool CountFunctionClusters { get; set; } = true;
 }

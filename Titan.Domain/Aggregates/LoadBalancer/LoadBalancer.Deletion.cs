@@ -26,7 +26,7 @@ public partial class LoadBalancer
             return null;
         }
         if (Status == LoadBalancerStatus.Creating || ExternalId is null)
-            throw new BusinessException("LOAD_BALANCER_INVALID_STATE", "Load balancer is not yet on Incus.");
+            throw new BusinessException("LOAD_BALANCER_INVALID_STATE", "Load balancer is not created yet.");
         Guid operationId = Guid.NewGuid();
         Operation = Operation.Asked(operationId, DateTimeOffset.UtcNow, InstanceStatus);
         Status = LoadBalancerStatus.Deleting;

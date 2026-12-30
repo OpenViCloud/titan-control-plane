@@ -16,7 +16,7 @@ public partial class Network
         PortRange? ports, FirewallCidr cidr)
     {
         if (!IsUsable)
-            throw new BusinessException("FIREWALL_NETWORK_NOT_READY", "Firewall rules can only be added to a network Incus has created.");
+            throw new BusinessException("FIREWALL_NETWORK_NOT_READY", "Firewall rules can only be added to a network that is Created.");
         int? startPort = null;
         int? endPort = null;
         if (ports != null)

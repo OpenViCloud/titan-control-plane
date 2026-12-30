@@ -22,7 +22,7 @@ public class ListTenantInvoicesQueryHandler(
 
         return invoices
             .OrderByDescending(i => i.IssuedAt)
-            .Select(i => InvoiceQueryResult.From(i, now, states.GetValueOrDefault(i.Id)))
+            .Select(i => InvoiceQueryResult.ForTenant(i, now, states.GetValueOrDefault(i.Id)))
             .ToList();
     }
 }

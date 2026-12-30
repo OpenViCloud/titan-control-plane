@@ -505,6 +505,21 @@ public class InvoiceServiceTests
         Assert.Equal(firstPaidAt, invoice.PaidAt);
     }
 
+    // The customer learns that OpenViCloud recorded the payment, not which admin account did; the admin's own list keeps it.
+    [Fact]
+    public async Task MarkPaid_TheTenantReadsAdmin_NotTheAdminsAccountId()
+    {
+        var invoice = Invoice.Generate(TenantId, 2026, 1, T0,
+            [InvoiceItem.Create(UsageResourceType.Compute, VmId, "web-01", 10L, "SGD")], "SGD");
+        _invoiceRepo.Seed(invoice);
+
+        var admin = await CreateService().MarkPaidAsync(invoice.Id, default);
+
+        Assert.Equal("admin-1", admin.PaidBy);
+        Assert.Equal("admin", (await CreateService().GetTenantInvoiceAsync(invoice.Id, default)).PaidBy);
+        Assert.Equal("admin", Assert.Single(await CreateService().GetTenantInvoicesAsync(default)).PaidBy);
+    }
+
     // A different money route stays refused: recording outside money on an invoice the wallet already
     // paid would count the customer's money twice.
     [Fact]

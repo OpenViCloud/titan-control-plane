@@ -28,6 +28,8 @@ public class CreateNetworkValidator : Validator<CreateNetworkCommand>
             RuleFor(x => x.Cidr!).Cascade(CascadeMode.Stop)
                 .Matches(CidrRegex).WithMessage(CidrMessage)
                 .Must(c => DomainValue.OrNull(() => Ipv4Cidr.Parse(c)) != null).WithMessage(CidrMessage));
+        RuleFor(x => x.DefaultIngressPolicy).IsInEnum().WithMessage("'Default Ingress Policy' must be Allow or Deny.");
+        RuleFor(x => x.DefaultEgressPolicy).IsInEnum().WithMessage("'Default Egress Policy' must be Allow or Deny.");
         // The uplink of a network with public IPv6 routes only these (titan-ops infra/incus/design.md#ipv6-address-plan).
         // A CIDR that does not parse is answered by the rule above alone.
         When(x => x.EnablePublicIpv6 && x.Cidr is not null, () =>

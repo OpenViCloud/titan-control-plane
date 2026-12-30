@@ -37,6 +37,26 @@ public class CreateNetworkValidatorTests
         result.ShouldHaveValidationErrorFor(c => c.Cidr);
     }
 
+    // The body may carry a policy as a number, and a number no policy has would be stored as it is.
+    [Theory]
+    [InlineData((FirewallPolicy)2, FirewallPolicy.Allow)]
+    [InlineData(FirewallPolicy.Deny, (FirewallPolicy)7)]
+    [InlineData((FirewallPolicy)(-1), FirewallPolicy.Allow)]
+    public void APolicyThatIsNeitherAllowNorDeny_IsRejected(FirewallPolicy ingress, FirewallPolicy egress)
+    {
+        var result = _validator.TestValidate(new CreateNetworkCommand("net-1", "singapore01", null, ingress, egress));
+
+        Assert.Single(result.Errors);
+    }
+
+    [Theory]
+    [InlineData(FirewallPolicy.Allow, FirewallPolicy.Deny)]
+    [InlineData(FirewallPolicy.Deny, FirewallPolicy.Allow)]
+    public void AllowAndDeny_AreAccepted(FirewallPolicy ingress, FirewallPolicy egress)
+    {
+        _validator.TestValidate(new CreateNetworkCommand("net-1", "singapore01", null, ingress, egress)).ShouldNotHaveAnyValidationErrors();
+    }
+
     // A network without public IPv6 keeps today's rule: any IPv4 CIDR.
     [Fact]
     public void WithoutPublicIpv6_AnyIpv4Cidr_IsAccepted()

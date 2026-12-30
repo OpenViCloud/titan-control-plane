@@ -29,7 +29,7 @@ public partial class Vm
         bool usable = NetworkId == networkId && instanceIsThere && ExternalId != null;
         if (!usable)
             throw new BusinessException("LOAD_BALANCER_BACKEND_INVALID",
-                $"VM '{Id}' must be on Incus, on the load balancer's network, and not being deleted.");
+                $"VM '{Id}' must be created, on the load balancer's network, and not being deleted.");
     }
 
     /// Incus attaches a volume to an instance that is Running, Ready, Stopped or Frozen

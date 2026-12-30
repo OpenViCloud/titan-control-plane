@@ -47,7 +47,9 @@ public class IdempotencyMiddleware(IIdempotencyService idempotency, IOptions<Ide
         var key = headerValues.ToString();
         var requestHash = await ComputeRequestHashAsync(context.Request, hashOptions.Value.KeyBytes());
 
-        var decision = await idempotency.BeginAsync(tenantId, key, requestHash, context.RequestAborted);
+        // No store call takes the request's token: it is cancelled when the client leaves, and a key left InProgress then
+        // refuses the client's own retry until the record expires (titan-ops architecture/http-contract.md#idempotency-key).
+        var decision = await idempotency.BeginAsync(tenantId, key, requestHash, CancellationToken.None);
 
         switch (decision)
         {
@@ -107,7 +109,7 @@ public class IdempotencyMiddleware(IIdempotencyService idempotency, IOptions<Ide
             // Endpoint threw (e.g. a domain exception). Restore the real stream so the
             // exception handler can write the error, and free the key for retry.
             context.Response.Body = originalBody;
-            await idempotency.AbandonAsync(tenantId, key, context.RequestAborted);
+            await idempotency.AbandonAsync(tenantId, key, CancellationToken.None);
             throw;
         }
 
@@ -115,14 +117,14 @@ public class IdempotencyMiddleware(IIdempotencyService idempotency, IOptions<Ide
 
         var statusCode = context.Response.StatusCode;
         buffer.Seek(0, SeekOrigin.Begin);
-        var body = await new StreamReader(buffer).ReadToEndAsync(context.RequestAborted);
+        var body = await new StreamReader(buffer).ReadToEndAsync(CancellationToken.None);
 
         // 5xx is transient — free the key so the client can re-attempt. Deterministic
         // outcomes (2xx/4xx) are stored and replayed on retry.
         if (statusCode >= 500)
-            await idempotency.AbandonAsync(tenantId, key, context.RequestAborted);
+            await idempotency.AbandonAsync(tenantId, key, CancellationToken.None);
         else
-            await idempotency.CompleteAsync(tenantId, key, statusCode, body, context.RequestAborted);
+            await idempotency.CompleteAsync(tenantId, key, statusCode, body, CancellationToken.None);
 
         buffer.Seek(0, SeekOrigin.Begin);
         await buffer.CopyToAsync(originalBody, context.RequestAborted);

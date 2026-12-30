@@ -2,7 +2,9 @@ using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 using Titan.Application.Abstractions;
+using Titan.Application.Options;
 using Titan.Application.Queries.Networking.Network;
 using Titan.Domain.Aggregates.Network;
 using Titan.Infrastructure.Endpoints.Internal;
@@ -146,7 +148,7 @@ public class NetworkReconcilerTests
         Assert.DoesNotContain("networks/vn-han-1", result.Description);
     }
 
-    // A cluster removed from config, or a kind not in ReconcilerHeartbeat.Kinds, never polls again: its row does not count.
+    // A cluster removed from config, or a kind neither worker polls, never polls again: its row does not count.
     [Fact]
     public void Liveness_ARowOfAClusterNotConfigured_OrOfAnUnknownKind_DoesNotCount()
     {
@@ -157,27 +159,53 @@ public class NetworkReconcilerTests
             ["networks/vn-hcm-1"] = Now.AddMinutes(-1),
         };
 
-        var expected = ReconcilerLivenessHealthCheck.Expected(polls, ["vn-hcm-1"]);
+        var expected = ReconcilerLivenessHealthCheck.Expected(polls, ["vn-hcm-1"], ["fn-dev"]);
 
         Assert.Equal(["networks/vn-hcm-1"], expected.Keys);
         Assert.Equal(HealthStatus.Healthy, ReconcilerLivenessHealthCheck.Evaluate(Now, expected, 30).Status);
     }
 
-    // The function worker's reconciler records its polls, but the health check does not count them yet: the dev
-    // function cluster is stopped at boot, and a stale poll would turn /healthz/reconcilers Unhealthy
-    // (titan-ops features/ovc-function/design.md#runtimes).
-    [Fact]
-    public void Liveness_DoesNotCountTheRuntimeReconcilerOfAFunctionCluster()
+    // Both kinds of the function worker count for the function cluster it runs in, and an Incus kind does not for that cluster.
+    [Theory]
+    [InlineData("function-runtimes/fn-dev")]
+    [InlineData("functions/fn-dev")]
+    public void Liveness_AStoppedFunctionWorker_IsUnhealthy_AndNamesIt(string stopped)
     {
         var polls = new Dictionary<string, DateTimeOffset>
         {
-            ["function-runtimes/fn-dev"] = Now.AddDays(-1),
+            [stopped] = Now.AddDays(-1),
+            ["vms/fn-dev"] = Now.AddDays(-1),
+            ["functions/vn-hcm-1"] = Now.AddDays(-1),
             ["templates/vn-hcm-1"] = Now.AddMinutes(-1),
         };
 
-        var expected = ReconcilerLivenessHealthCheck.Expected(polls, ["vn-hcm-1"]);
+        var expected = ReconcilerLivenessHealthCheck.Expected(polls, ["vn-hcm-1"], ["fn-dev"]);
+        var result = ReconcilerLivenessHealthCheck.Evaluate(Now, expected, 30);
 
-        Assert.Equal(["templates/vn-hcm-1"], expected.Keys);
-        Assert.Equal(HealthStatus.Healthy, ReconcilerLivenessHealthCheck.Evaluate(Now, expected, 30).Status);
+        Assert.Equal([stopped, "templates/vn-hcm-1"], expected.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(HealthStatus.Unhealthy, result.Status);
+        Assert.Contains(stopped, result.Description);
+    }
+
+    // Counted unless the environment says its function cluster may be off (dev: it is stopped at boot).
+    [Theory]
+    [InlineData(null, HealthStatus.Unhealthy)]
+    [InlineData(true, HealthStatus.Unhealthy)]
+    [InlineData(false, HealthStatus.Healthy)]
+    public async Task Liveness_CountsTheFunctionCluster_UnlessToldNotTo(bool? count, HealthStatus want)
+    {
+        await using var db = new TitanDbContext(new DbContextOptionsBuilder<TitanDbContext>()
+            .UseInMemoryDatabase($"liveness-{Guid.NewGuid()}").Options);
+        var heartbeat = new ReconcilerHeartbeat(db);
+        await heartbeat.RecordPollAsync("functions/fn-dev", DateTimeOffset.UtcNow.AddDays(-1), CancellationToken.None);
+        var options = new ReconcilerLivenessOptions();
+        if (count != null)
+        {
+            options.CountFunctionClusters = count.Value;
+        }
+        var check = new ReconcilerLivenessHealthCheck(heartbeat, new ClusterOptions(),
+            new FunctionClusterOptions { Clusters = [new FunctionClusterConfig { Id = "fn-dev" }] }, Options.Create(options));
+
+        Assert.Equal(want, (await check.CheckHealthAsync(new HealthCheckContext())).Status);
     }
 }

@@ -68,6 +68,6 @@ public partial class Volume
     private void EnsureSnapshottable()
     {
         if (!RestsOnIncus)
-            throw new BusinessException("VOLUME_INVALID_STATE", "Volume must be on Incus, with nothing waiting, to create a snapshot.");
+            throw new BusinessException("VOLUME_INVALID_STATE", "Volume must be created, with nothing waiting, to create a snapshot.");
     }
 }

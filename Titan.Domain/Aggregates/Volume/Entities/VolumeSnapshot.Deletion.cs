@@ -25,7 +25,7 @@ public partial class VolumeSnapshot
             return null;
         }
         if (IsTransitionStatus || ExternalId is null)
-            throw new BusinessException("VOLUME_SNAPSHOT_INVALID_STATE", "Snapshot is not yet on Incus.");
+            throw new BusinessException("VOLUME_SNAPSHOT_INVALID_STATE", "Snapshot is not created yet.");
         Guid operationId = Guid.NewGuid();
         Operation = Operation.Asked(operationId, DateTimeOffset.UtcNow, InstanceStatus);
         Status = VolumeSnapshotStatus.Deleting;

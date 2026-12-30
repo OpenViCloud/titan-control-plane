@@ -35,7 +35,7 @@ public partial class FirewallRule
         if (DeleteIsWaiting || IsDeleted)
         {
             throw new BusinessException("FIREWALL_RULE_INVALID_STATE",
-                $"A firewall rule that is {Status} cannot be deleted through Incus.");
+                $"A firewall rule that is {Status} cannot be deleted.");
         }
         // Never reached Incus: no command to send and no report coming.
         bool neverReachedIncus = ExternalId is null;

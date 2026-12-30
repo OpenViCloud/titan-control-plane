@@ -205,7 +205,7 @@ public partial class Network : IAggregateRoot
             throw new BusinessException("NETWORK_CLUSTER_MISMATCH",
                 $"Network is in cluster '{ClusterId}', the VM was asked for cluster '{vmClusterId}'.");
         if (!IsUsable)
-            throw new BusinessException("NETWORK_NOT_ACTIVE", "Network must be Created on Incus to deploy a VM.");
+            throw new BusinessException("NETWORK_NOT_ACTIVE", "Network must be Created to deploy a VM.");
         return GetExternalId();
     }
 
@@ -216,7 +216,7 @@ public partial class Network : IAggregateRoot
         if (!HasPublicIpv6)
             throw new BusinessException("LOAD_BALANCER_NEEDS_PUBLIC_IPV6", "A load balancer needs a network with public IPv6.");
         if (!IsUsable)
-            throw new BusinessException("NETWORK_INVALID_STATE", "Load balancers can only be added to a network Incus has created.");
+            throw new BusinessException("NETWORK_INVALID_STATE", "Load balancers can only be added to a network that is Created.");
         return GetExternalId();
     }
 

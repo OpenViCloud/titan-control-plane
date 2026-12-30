@@ -9,9 +9,9 @@ public record InvoiceDetailQueryResult(
     DateTimeOffset IssuedAt, DateTimeOffset DueAt, DateTimeOffset? PaidAt, string? PaidBy,
     decimal Total, string Currency, IReadOnlyList<InvoiceItemLine> Items, string? PaymentState = null)
 {
-    public static InvoiceDetailQueryResult From(InvoiceAggregate invoice, DateTimeOffset now, PaymentState? paymentState = null) =>
+    public static InvoiceDetailQueryResult ForTenant(InvoiceAggregate invoice, DateTimeOffset now, PaymentState? paymentState = null) =>
         new(invoice.Id, invoice.TenantId, invoice.PeriodYear, invoice.PeriodMonth,
-            invoice.DisplayStatus(now), invoice.IssuedAt, invoice.DueAt, invoice.PaidAt, invoice.PaidBy,
+            invoice.DisplayStatus(now), invoice.IssuedAt, invoice.DueAt, invoice.PaidAt, invoice.PaidByForTenant,
             invoice.Total, invoice.Currency, invoice.Items.Select(InvoiceItemLine.From).ToList(),
             paymentState?.ToString());
 }

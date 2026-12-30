@@ -24,7 +24,7 @@ public partial class VmSnapshot
             return;
         }
         if (IsTransitionStatus || ExternalId is null)
-            throw new BusinessException("VM_SNAPSHOT_INVALID_STATE", "Snapshot must be on Incus, with nothing waiting, to delete.");
+            throw new BusinessException("VM_SNAPSHOT_INVALID_STATE", "Snapshot must be created, with nothing waiting, to delete.");
         VmSnapshotStatus? seen = InstanceStatus;
         Status = VmSnapshotStatus.Deleting;
         Operation = Operation.Asked(operationId, DateTimeOffset.UtcNow, seen);

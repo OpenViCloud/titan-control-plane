@@ -11,8 +11,8 @@ public partial class Vm : IAggregateRoot
     public const int NameMaxLength = 64;
     public const string NamePattern = "^[a-zA-Z0-9][a-zA-Z0-9-]*$";
 
-    /// The disk size that asks for no override: the worker sizes the root disk only above it, so the VM gets its
-    /// image's own size (OpenViCloud/titan-incus-worker:resource/vm/create.go).
+    /// The disk size that asks for no override: the worker sizes the root disk only above it, so the VM gets
+    /// Incus's default, 10 GiB (OpenViCloud/titan-incus-worker:resource/vm/create.go).
     public const int ImageDiskSize = 0;
 
     /// How long a stop waits for the guest to shut itself down before the worker cuts the power
