@@ -26,7 +26,7 @@ public partial class Volume
             return null;
         }
         if (IsTransitionStatus || ExternalId is null)
-            throw new BusinessException("VOLUME_INVALID_STATE", "Volume must be on Incus, with nothing waiting, to delete.");
+            throw new BusinessException("VOLUME_INVALID_STATE", "Volume must be created, with nothing waiting, to delete.");
         if (IsInUse)
             throw new BusinessException("VOLUME_INVALID_STATE", "Detach the volume before deleting it.");
         // Deleting a volume deletes its snapshots too (titan-ops features/volume/design.md#delete-refused-with-snapshots).

@@ -25,7 +25,15 @@ public class Invoice : IAggregateRoot
     public DateTimeOffset IssuedAt { get; private set; }
     public DateTimeOffset DueAt { get; private set; }
     public DateTimeOffset? PaidAt { get; private set; }
+    /// "system", "wallet", or the account id of the admin who recorded the payment.
     public string? PaidBy { get; private set; }
+
+    /// PaidBy as the tenant may read it: which admin account recorded the payment is not the tenant's to know.
+    public string? PaidByForTenant => PaidBy is null or PaidBySystem or PaidByWallet ? PaidBy : "admin";
+
+    private const string PaidBySystem = "system";
+    private const string PaidByWallet = "wallet";
+
     /// Whole VND, summed from the items. Sum over an empty sequence is 0, and a zero total settles itself in Generate.
     public long Total { get; private set; }
     public string Currency { get; private set; } = default!;
@@ -67,7 +75,7 @@ public class Invoice : IAggregateRoot
         {
             invoice.Status = InvoiceStatus.Paid;
             invoice.PaidAt = issuedAt;
-            invoice.PaidBy = "system";
+            invoice.PaidBy = PaidBySystem;
         }
 
         return invoice;
@@ -97,7 +105,7 @@ public class Invoice : IAggregateRoot
 
         Status = InvoiceStatus.SettledByWallet;
         PaidAt = paidAt;
-        PaidBy = "wallet";
+        PaidBy = PaidByWallet;
     }
 
     /// Overdue is never stored: it is "New, past DueAt" against the clock at read time. A settled invoice is

@@ -36,7 +36,7 @@ public class ComputeInputTests
         Assert.Equal("INVALID_VM_NAME", Code(() => ComputeInput.EnsureVmName(new string('a', Vm.NameMaxLength + 1))));
     }
 
-    // ---- VM disk: 0 is the image's own size; a positive number overrides it
+    // ---- VM disk: 0 asks for no size; a positive number is the size
 
     [Fact]
     public void VmDisk_Negative_IsInvalidVmDiskSize()
@@ -48,7 +48,7 @@ public class ComputeInputTests
     [InlineData(Vm.ImageDiskSize)]
     [InlineData(1)]
     [InlineData(500)]
-    public void VmDisk_TakesTheImageSize_OrAPositiveDisk(int diskSizeGb)
+    public void VmDisk_TakesNoSize_OrAPositiveDisk(int diskSizeGb)
     {
         ComputeInput.EnsureDiskSize(diskSizeGb);
     }

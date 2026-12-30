@@ -211,9 +211,74 @@ public class IdempotencyMiddlewareTests
         _idem.Verify(s => s.CompleteAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    // A client that disconnects cancels the request's token; a store call made with it would leave the key InProgress, and
+    // the client's retry would get IDEMPOTENCY_IN_PROGRESS until the record expires.
+    [Theory]
+    [InlineData(202)]
+    [InlineData(500)]
+    public async Task TheClientLeavesDuringTheRequest_TheKeyIsStillCompletedOrFreed(int statusCode)
+    {
+        _idem.Setup(s => s.BeginAsync(Tenant, Key, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+             .ReturnsAsync(new IdempotencyDecision.Proceed());
+        using var request = new CancellationTokenSource();
+        var ctx = BuildContext(method: "POST", key: Key, tenant: Tenant);
+        ctx.RequestAborted = request.Token;
+        RequestDelegate next = async c =>
+        {
+            c.Response.StatusCode = statusCode;
+            await c.Response.WriteAsync("{}");
+            request.Cancel();
+        };
+
+        await Record.ExceptionAsync(() => CreateMiddleware().InvokeAsync(ctx, next));
+
+        int completed = statusCode < 500 ? 1 : 0;
+        _idem.Verify(s => s.CompleteAsync(Tenant, Key, statusCode, "{}", CancellationToken.None), Times.Exactly(completed));
+        _idem.Verify(s => s.AbandonAsync(Tenant, Key, CancellationToken.None), Times.Exactly(1 - completed));
+    }
+
+    // An endpoint cancelled between its commit and its answer would throw, the key would be freed, and the client's retry
+    // would do the work a second time.
+    [Fact]
+    public async Task TheClientLeavesAfterTheEndpointHasSaved_TheEndpointStillAnswers_AndTheKeyIsCompleted()
+    {
+        _idem.Setup(s => s.BeginAsync(Tenant, Key, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+             .ReturnsAsync(new IdempotencyDecision.Proceed());
+        using var request = new CancellationTokenSource();
+        var ctx = BuildContext(method: "POST", key: Key, tenant: Tenant);
+        ctx.RequestAborted = request.Token;
+
+        await Record.ExceptionAsync(() => CreateMiddleware().InvokeAsync(ctx, async c =>
+        {
+            request.Cancel();
+            c.Response.StatusCode = 201;
+            await c.Response.WriteAsync("{}", c.RequestAborted);
+            c.RequestAborted.ThrowIfCancellationRequested();
+        }));
+
+        _idem.Verify(s => s.CompleteAsync(Tenant, Key, 201, "{}", CancellationToken.None), Times.Once);
+        _idem.Verify(s => s.AbandonAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Equal(request.Token, ctx.RequestAborted);
+    }
+
+    // The insert of the key may commit although its call was cancelled: the key would then wait for nobody.
+    [Fact]
+    public async Task TheKeyIsTaken_WithoutTheRequestsToken()
+    {
+        _idem.Setup(s => s.BeginAsync(Tenant, Key, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+             .ReturnsAsync(new IdempotencyDecision.Proceed());
+        using var request = new CancellationTokenSource();
+        var ctx = BuildContext(method: "POST", key: Key, tenant: Tenant);
+        ctx.RequestAborted = request.Token;
+
+        await CreateMiddleware().InvokeAsync(ctx, _ => Task.CompletedTask);
+
+        _idem.Verify(s => s.BeginAsync(Tenant, Key, It.IsAny<string>(), CancellationToken.None), Times.Once);
+    }
+
     // titan-ops architecture/http-contract.md#idempotency-key: a create must carry a key. The middleware reads the
     // marker from the routed endpoint's FastEndpoints definition; ApiIdempotencyKeyTests pins that the real
-    // routing table carries it for exactly the nine creates.
+    // routing table carries it for exactly the creates it lists.
 
     [Fact]
     public async Task CreateEndpoint_WithoutAKey_Is400_AndNeverRuns()

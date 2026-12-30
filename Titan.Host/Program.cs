@@ -376,8 +376,7 @@ builder.Services.AddScoped<IScheduledJob, UsageRecordRetention>();
 builder.Services.AddOptions<WalletSweeperOptions>().BindConfiguration(WalletSweeperOptions.SectionName);
 builder.Services.AddScoped<IWalletSweeps, PostgresWalletSweeps>();
 builder.Services.AddScoped<IScheduledJob, WalletMutationSweeper>();
-// The workers' reconcilers poll GET /internal/reconcile/*; each poll feeds this heartbeat, which /healthz/reconcilers reads
-// for the Incus kinds (ReconcilerHeartbeat.FunctionKinds are recorded, not counted).
+// The workers' reconcilers poll GET /internal/reconcile/*; each poll feeds this heartbeat, which /healthz/reconcilers reads.
 builder.Services.AddOptions<ReconcilerLivenessOptions>().BindConfiguration(ReconcilerLivenessOptions.SectionName);
 builder.Services.AddOptions<RequestStuckOptions>().BindConfiguration(RequestStuckOptions.SectionName);
 builder.Services.AddScoped<ReconcilerHeartbeat>();

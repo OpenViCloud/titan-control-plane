@@ -6,26 +6,31 @@ namespace Titan.Infrastructure.Hosting;
 
 /// <summary>
 /// A stale window per key, over the polls every replica records in core.reconciler_polls. Only the kinds the control
-/// plane lists (ReconcilerHeartbeat.Kinds) in the clusters configured now count: a cluster removed from config, or a
-/// kind taken off that list, leaves a row that never polls again (titan-ops architecture/desired-and-current.md#desired-and-current).
+/// plane lists (ReconcilerHeartbeat.Kinds, FunctionKinds) in the clusters configured now count: a cluster removed from
+/// config, or a kind taken off those lists, leaves a row that never polls again (titan-ops architecture/desired-and-current.md#desired-and-current).
 /// </summary>
 public sealed class ReconcilerLivenessHealthCheck(
     ReconcilerHeartbeat heartbeat,
     ClusterOptions clusters,
+    FunctionClusterOptions functionClusters,
     IOptions<ReconcilerLivenessOptions> options) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken ct = default)
     {
-        IReadOnlyDictionary<string, DateTimeOffset> polls = Expected(await heartbeat.SnapshotAsync(ct), clusters.Clusters.Select(c => c.Id));
+        IEnumerable<string> functionClusterIds = options.Value.CountFunctionClusters ? functionClusters.Clusters.Select(c => c.Id) : [];
+        IReadOnlyDictionary<string, DateTimeOffset> polls = Expected(
+            await heartbeat.SnapshotAsync(ct), clusters.Clusters.Select(c => c.Id), functionClusterIds);
         return Evaluate(DateTimeOffset.UtcNow, polls, options.Value.StaleMinutes);
     }
 
-    /// The polls of a known kind in a configured cluster.
+    /// The polls of a known kind in a configured cluster, each sort of cluster with its own kinds.
     public static IReadOnlyDictionary<string, DateTimeOffset> Expected(
-        IReadOnlyDictionary<string, DateTimeOffset> polls, IEnumerable<string> clusterIds)
+        IReadOnlyDictionary<string, DateTimeOffset> polls, IEnumerable<string> clusterIds, IEnumerable<string> functionClusterIds)
     {
         var expected = new HashSet<string>(
             ReconcilerHeartbeat.Kinds.SelectMany(kind => clusterIds.Select(id => ReconcilerHeartbeat.KeyFor(kind, id))));
+        expected.UnionWith(
+            ReconcilerHeartbeat.FunctionKinds.SelectMany(kind => functionClusterIds.Select(id => ReconcilerHeartbeat.KeyFor(kind, id))));
         return polls.Where(p => expected.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value);
     }
 
