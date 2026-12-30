@@ -3,11 +3,12 @@ using System.Text.RegularExpressions;
 namespace Titan.Tests.Infrastructure;
 
 /// The title of an error is read by customers, who know a VM, a network and a volume, not the compute provider behind them.
-/// Reads source text: a message built away from its `throw` is invisible to it.
+/// Reads the source text of Titan.Domain and Titan.Application: a message built away from its `new`, or thrown from
+/// Titan.Infrastructure, is invisible to it.
 public class CustomerErrorTextTests
 {
     private static readonly Regex DomainError = new(
-        @"new (?:BusinessException|ConflictException|NotFoundException|BadRequestException)\(\s*""(?<code>[A-Z_]+)"",\s*(?<text>\$?""(?:[^""\\]|\\.)*""(?:\s*\+\s*\$?""(?:[^""\\]|\\.)*"")*)");
+        @"new (?:BusinessException|ConflictException|NotFoundException|BadRequestException|ForbiddenException|ServiceUnavailableException|PayloadTooLargeException|ConcurrencyConflictException)\(\s*""(?<code>[A-Z0-9_]+)"",\s*(?<text>\$?""(?:[^""\\]|\\.)*""(?:\s*\+\s*\$?""(?:[^""\\]|\\.)*"")*)");
 
     // Thrown on a status a worker reported (/internal), never on a customer's request.
     private const string WorkerReportedAnUnknownStatus = "is not an Incus";

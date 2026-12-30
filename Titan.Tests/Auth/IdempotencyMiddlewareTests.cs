@@ -237,8 +237,10 @@ public class IdempotencyMiddlewareTests
         _idem.Verify(s => s.AbandonAsync(Tenant, Key, CancellationToken.None), Times.Exactly(1 - completed));
     }
 
+    // An endpoint cancelled between its commit and its answer would throw, the key would be freed, and the client's retry
+    // would do the work a second time.
     [Fact]
-    public async Task TheClientLeaves_AndTheEndpointIsCancelled_TheKeyIsFreed()
+    public async Task TheClientLeavesAfterTheEndpointHasSaved_TheEndpointStillAnswers_AndTheKeyIsCompleted()
     {
         _idem.Setup(s => s.BeginAsync(Tenant, Key, It.IsAny<string>(), It.IsAny<CancellationToken>()))
              .ReturnsAsync(new IdempotencyDecision.Proceed());
@@ -246,14 +248,17 @@ public class IdempotencyMiddlewareTests
         var ctx = BuildContext(method: "POST", key: Key, tenant: Tenant);
         ctx.RequestAborted = request.Token;
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateMiddleware().InvokeAsync(ctx, c =>
+        await Record.ExceptionAsync(() => CreateMiddleware().InvokeAsync(ctx, async c =>
         {
             request.Cancel();
+            c.Response.StatusCode = 201;
+            await c.Response.WriteAsync("{}", c.RequestAborted);
             c.RequestAborted.ThrowIfCancellationRequested();
-            return Task.CompletedTask;
         }));
 
-        _idem.Verify(s => s.AbandonAsync(Tenant, Key, CancellationToken.None), Times.Once);
+        _idem.Verify(s => s.CompleteAsync(Tenant, Key, 201, "{}", CancellationToken.None), Times.Once);
+        _idem.Verify(s => s.AbandonAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Equal(request.Token, ctx.RequestAborted);
     }
 
     // The insert of the key may commit although its call was cancelled: the key would then wait for nobody.
@@ -273,7 +278,7 @@ public class IdempotencyMiddlewareTests
 
     // titan-ops architecture/http-contract.md#idempotency-key: a create must carry a key. The middleware reads the
     // marker from the routed endpoint's FastEndpoints definition; ApiIdempotencyKeyTests pins that the real
-    // routing table carries it for exactly the nine creates.
+    // routing table carries it for exactly the creates it lists.
 
     [Fact]
     public async Task CreateEndpoint_WithoutAKey_Is400_AndNeverRuns()

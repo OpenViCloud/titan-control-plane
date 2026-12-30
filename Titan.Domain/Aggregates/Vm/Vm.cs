@@ -211,7 +211,7 @@ public partial class Vm : IAggregateRoot
     public static bool IsASnapshotName(string? name) =>
         !string.IsNullOrWhiteSpace(name) && name.Length <= VmSnapshot.NameMaxLength;
 
-    /// The image's own size (0) or a positive number of GB.
+    /// No size asked for (0) or a positive number of GB.
     public static bool IsADiskSize(int diskSizeGb) => diskSizeGb >= ImageDiskSize;
 
     /// The rule of a stop timeout; the command handlers ask it before they build a VM or change the value.

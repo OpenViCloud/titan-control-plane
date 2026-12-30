@@ -99,7 +99,7 @@ public partial class VolumeSnapshot : IEntity
     internal void EnsureRestorable()
     {
         if (!RestsOnIncus)
-            throw new BusinessException("VOLUME_SNAPSHOT_INVALID_STATE", "Snapshot must be created, with nothing waiting, to restore.");
+            throw new BusinessException("VOLUME_SNAPSHOT_INVALID_STATE", "Snapshot must be Available to restore.");
     }
 
     /// Volume.Create checks the same rule; this hands out the id, and the caller needs both,

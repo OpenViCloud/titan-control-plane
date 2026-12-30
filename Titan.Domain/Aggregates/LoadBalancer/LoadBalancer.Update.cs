@@ -12,7 +12,7 @@ public partial class LoadBalancer
         if (!RestsOnIncus)
         {
             throw new BusinessException("LOAD_BALANCER_INVALID_STATE",
-                "Load balancer must be created, with nothing waiting, to change.");
+                "Load balancer must be Available to change.");
         }
         if (ListenersAre(listeners) && BackendsAre(backends.Select(vm => vm.Id).ToList()))
         {

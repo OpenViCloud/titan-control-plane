@@ -9,7 +9,7 @@ public partial class VmSnapshot
     internal void Revert(Guid operationId)
     {
         if (Status != VmSnapshotStatus.Available)
-            throw new BusinessException("VM_SNAPSHOT_INVALID_STATE", "Snapshot must be created, with nothing waiting, to revert.");
+            throw new BusinessException("VM_SNAPSHOT_INVALID_STATE", "Snapshot must be Available to revert.");
         Status = VmSnapshotStatus.Reverting;
         Operation = Operation.Asked(operationId, DateTimeOffset.UtcNow, VmSnapshotStatus.Available);
     }

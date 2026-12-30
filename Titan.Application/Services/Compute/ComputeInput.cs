@@ -33,7 +33,7 @@ public static class ComputeInput
         if (!VmAggregate.IsADiskSize(diskSizeGb))
         {
             throw new BusinessException("INVALID_VM_DISK_SIZE",
-                $"A VM disk is {VmAggregate.ImageDiskSize} (the image's own size) or a positive number of GB.");
+                $"A VM disk is {VmAggregate.ImageDiskSize} (no size asked for) or a positive number of GB.");
         }
     }
 

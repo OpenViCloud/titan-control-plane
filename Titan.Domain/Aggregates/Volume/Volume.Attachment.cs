@@ -11,7 +11,7 @@ public partial class Volume
     {
         bool available = RestsOnIncus && !IsInUse;
         if (!available)
-            throw new BusinessException("VOLUME_INVALID_STATE", "Volume must be created, unattached, with nothing waiting, to attach.");
+            throw new BusinessException("VOLUME_INVALID_STATE", "Volume must be Available and unattached to attach.");
         vm.EnsureVolumeCanAttach();
         string vmExternalId = vm.GetExternalId();
         if (ClusterId != vm.ClusterId)

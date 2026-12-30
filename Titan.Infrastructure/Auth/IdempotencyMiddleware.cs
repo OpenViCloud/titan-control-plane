@@ -100,6 +100,11 @@ public class IdempotencyMiddleware(IIdempotencyService idempotency, IOptions<Ide
         using var buffer = new MemoryStream();
         context.Response.Body = buffer;
 
+        // With a key held the endpoint runs to its end even when the client leaves: cancelled between its commit and its
+        // answer it would throw, the key would be freed, and the client's retry would do the work a second time.
+        CancellationToken clientLeft = context.RequestAborted;
+        context.RequestAborted = CancellationToken.None;
+
         try
         {
             await next(context);
@@ -111,6 +116,10 @@ public class IdempotencyMiddleware(IIdempotencyService idempotency, IOptions<Ide
             context.Response.Body = originalBody;
             await idempotency.AbandonAsync(tenantId, key, CancellationToken.None);
             throw;
+        }
+        finally
+        {
+            context.RequestAborted = clientLeft;
         }
 
         context.Response.Body = originalBody;
