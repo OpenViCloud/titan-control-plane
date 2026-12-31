@@ -1,13 +1,15 @@
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.DependencyInjection;
+using Titan.Application.Commands.Admin.StoredText;
+using Titan.Application.Queries.Admin.StoredText;
 using Titan.Infrastructure.Persistence;
 using Titan.Infrastructure.StoredText;
 
 namespace Titan.Tests.Api;
 
-/// What an operator sees of the stored text scan: the gauges an alert reads, and the route that ends one
-/// (titan-ops architecture/background-jobs.md#background-jobs).
+/// What an operator sees of the stored text scan: the gauges an alert reads, the route that ends one, and the two
+/// routes of the admin portal (titan-ops architecture/background-jobs.md#background-jobs).
 // FullHost — its own CI process, for the reason CatalogContractTests gives.
 [Trait("Category", "FullHost")]
 [Collection("Http")]
@@ -100,6 +102,18 @@ public class StoredTextFindingHostTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, await AcceptAsync(id.ToString(), token: "wrong"));
         Assert.Equal(HttpStatusCode.NotFound, await AcceptAsync(Guid.NewGuid().ToString()));
         Assert.Equal(["titan_stored_text_findings_open 1"], await SeriesAsync("titan_stored_text_findings_open"));
+    }
+
+    [Fact]
+    public async Task TheAdminRoutes_Exist_AskForALogin_AndTheirHandlersResolve()
+    {
+        const string route = "/v1/admin/stored-text-findings";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync(route)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PostAsync($"{route}/{Guid.NewGuid()}/accept", null)).StatusCode);
+
+        await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<ListStoredTextFindingsQueryHandler>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<AcceptStoredTextFindingCommandHandler>());
     }
 
     private static int FreePort()

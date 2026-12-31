@@ -197,6 +197,7 @@ public class ChildEntityGuardTests
         ["VolumeSnapshot"] = "a child with its own routes and callback; the handlers load and save its Volume",
         ["VmSnapshot"] = "a child with its own routes and callback; the handlers load and save its Vm",
         ["VmKeyAddition"] = "a child with its own routes and callback; the handlers load and save its Vm",
+        ["StoredText"] = "no aggregate: the findings of the stored text scan, a table the scan writes (IStoredTextFindingStore)",
         ["Request"] = "no aggregate: a read of core.pending_requests, the view over every lifecycle table's waiting request "
             + "(titan-ops architecture/resource-lifecycle.md#lost-and-stale)",
     };

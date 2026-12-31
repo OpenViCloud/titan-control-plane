@@ -9,6 +9,9 @@ public static class InputGate
 {
     private const string RefusedCharacters = "<>'\";\\${}|&=`";
     private const int MaxPathLength = 200;
+    private const string ControlCharacter = "control-character";
+    private const string RefusedCharacter = "refused-character";
+    private const string SqlWord = "sql-word";
     private static readonly string[] RefusedSequences = ["--", "/*"];
 
     private static readonly Regex SqlKeyword = new(
@@ -130,19 +133,28 @@ public static class InputGate
     private static string? ReasonToRefuseFreeText(string text) =>
         text.Contains('\0') ? "must not contain a NUL character." : null;
 
-    private static string? ReasonToRefuse(string text)
+    private static string? ReasonToRefuse(string text) => RuleBrokenBy(text) switch
+    {
+        ControlCharacter => "must not contain control characters.",
+        RefusedCharacter => "must not contain any of < > ' \" ; \\ $ { } | & = ` -- /*.",
+        SqlWord => "must not contain an SQL keyword, such as select or drop, as a word of its own.",
+        _ => null,
+    };
+
+    /// The name of the rule that refuses text, or null when it may pass.
+    public static string? RuleBrokenBy(string text)
     {
         if (text.Any(char.IsControl))
         {
-            return "must not contain control characters.";
+            return ControlCharacter;
         }
         if (text.AsSpan().ContainsAny(RefusedCharacters) || RefusedSequences.Any(s => text.Contains(s, StringComparison.Ordinal)))
         {
-            return "must not contain any of < > ' \" ; \\ $ { } | & = ` -- /*.";
+            return RefusedCharacter;
         }
         if (SqlKeyword.IsMatch(text))
         {
-            return "must not contain an SQL keyword, such as select or drop, as a word of its own.";
+            return SqlWord;
         }
         return null;
     }

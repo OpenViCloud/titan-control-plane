@@ -73,6 +73,8 @@ using CatOsImageQry = Titan.Application.Queries.Catalog.OsImage;
 using AdminVmCmd = Titan.Application.Commands.Admin.Vm;
 using AdminVmQry = Titan.Application.Queries.Admin.Vm;
 using AdminRequestQry = Titan.Application.Queries.Admin.Request;
+using AdminStoredTextCmd = Titan.Application.Commands.Admin.StoredText;
+using AdminStoredTextQry = Titan.Application.Queries.Admin.StoredText;
 using AdminNetworkQry = Titan.Application.Queries.Admin.Network;
 using Titan.Domain.Exceptions;
 using Titan.Infrastructure.Endpoints;
@@ -414,6 +416,9 @@ builder.Services.AddScoped<AdminVmCmd.DeleteAdminVmCommandHandler>();
 builder.Services.AddScoped<AdminVmQry.ListAdminVmsQueryHandler>();
 builder.Services.AddScoped<AdminRequestQry.ListStuckRequestsQueryHandler>();
 builder.Services.AddScoped<AdminNetworkQry.ListAdminNetworksQueryHandler>();
+builder.Services.AddScoped<Titan.Application.Abstractions.IStoredTextFindingStore, Titan.Infrastructure.StoredText.StoredTextFindingStore>();
+builder.Services.AddScoped<AdminStoredTextCmd.AcceptStoredTextFindingCommandHandler>();
+builder.Services.AddScoped<AdminStoredTextQry.ListStoredTextFindingsQueryHandler>();
 // The provider command table (titan-ops architecture/provider-and-worker.md#provider-command-table): handlers stage rows,
 // the worker leases them over /internal.
 builder.Services.AddSingleton(TimeProvider.System);

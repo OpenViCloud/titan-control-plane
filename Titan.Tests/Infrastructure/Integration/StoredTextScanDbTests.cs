@@ -1,6 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
+using Titan.Application.Abstractions;
+using Titan.Application.Commands.Admin.StoredText;
+using Titan.Application.Commands.Admin.StoredText.Contracts;
+using Titan.Domain.Aggregates.AdminAuditLog;
 using Titan.Infrastructure.Persistence;
+using Titan.Infrastructure.Repositories;
 using Titan.Infrastructure.StoredText;
 
 namespace Titan.Tests.Infrastructure.Integration;
@@ -49,6 +56,7 @@ public class StoredTextScanDbTests(PostgresFixture pg) : IAsyncLifetime
 
         List<StoredTextFinding> found = await FindingsAsync();
         Assert.Equal([("doc", "html"), ("note", "sql"), ("tags", "sql")], found.Select(f => (f.ColumnName, f.Kind)));
+        Assert.Equal(["html-tag", "sql-after-quote", "sql-after-quote"], found.Select(f => f.Rule));
         Assert.All(found, f => Assert.Equal("row-1", f.RowKey));
         Assert.All(found, f => Assert.DoesNotContain("DROP", string.Join("|", f.RowKey, f.Kind, f.ValueSha256)));
         Assert.NotEmpty(_logger.Lines);
@@ -117,6 +125,90 @@ public class StoredTextScanDbTests(PostgresFixture pg) : IAsyncLifetime
             return await db.Database.SqlQuery<string>(
                 $"SELECT xmin::text || ctid::text || note AS \"Value\" FROM core.scan_probe").SingleAsync();
         }
+    }
+
+    // A cast can run code of the database's own, which is how this read tries to write.
+    [Fact]
+    public async Task ARead_ThatWouldWrite_IsRefusedByTheDatabase()
+    {
+        await ExecuteAsync(
+            """
+            CREATE TYPE core.scan_key AS ENUM ('a');
+            CREATE TABLE core.scan_writes (at timestamptz);
+            CREATE FUNCTION core.scan_key_text(core.scan_key) RETURNS text LANGUAGE plpgsql AS
+                $f$ BEGIN INSERT INTO core.scan_writes VALUES (now()); RETURN 'a'; END $f$;
+            CREATE CAST (core.scan_key AS text) WITH FUNCTION core.scan_key_text(core.scan_key);
+            CREATE TABLE core.scan_keyed (id core.scan_key PRIMARY KEY, note text);
+            INSERT INTO core.scan_keyed VALUES ('a', 'b');
+            """);
+        try
+        {
+            var refused = await Assert.ThrowsAsync<PostgresException>(ScanAsync);
+
+            Assert.Equal(PostgresErrorCodes.ReadOnlySqlTransaction, refused.SqlState);
+        }
+        finally
+        {
+            await ExecuteAsync("DROP TABLE core.scan_keyed, core.scan_writes; DROP TYPE core.scan_key CASCADE");
+        }
+    }
+
+    [Fact]
+    public async Task AFindingOlderThanItsRule_IsGivenOneByTheNextPass_AndStaysAccepted()
+    {
+        await ExecuteAsync("INSERT INTO core.scan_probe (id, note) VALUES ('row-1', {0})", Payload);
+        await ScanAsync();
+        await ExecuteAsync("UPDATE core.stored_text_findings SET rule = NULL, accepted_at = now() WHERE table_name = 'scan_probe'");
+
+        await ScanAsync();
+
+        StoredTextFinding found = Assert.Single(await FindingsAsync());
+        Assert.Equal("sql-after-quote", found.Rule);
+        Assert.NotNull(found.AcceptedAt);
+    }
+
+    [Fact]
+    public async Task AnAdminsAcceptance_IsSavedWithItsAuditRow_AndMovesTheFindingToTheOtherList()
+    {
+        await ExecuteAsync("INSERT INTO core.scan_probe (id, note) VALUES ('row-1', {0})", Payload);
+        await ScanAsync();
+        Guid id = Assert.Single(await FindingsAsync()).Id;
+
+        await using (TitanDbContext db = pg.NewDbContext())
+        {
+            await new AcceptStoredTextFindingCommandHandler(
+                new StoredTextFindingStore(db), new AdminAuditLogRepository(db), Callers.Admin("admin-1"),
+                TimeProvider.System, NullLogger<AcceptStoredTextFindingCommandHandler>.Instance)
+                .HandleAsync(new AcceptStoredTextFindingCommand(id));
+        }
+
+        await using TitanDbContext read = pg.NewDbContext();
+        var store = new StoredTextFindingStore(read);
+        Assert.DoesNotContain(await store.ListAsync(accepted: false, 200), f => f.Id == id);
+        Assert.NotNull(Assert.Single(await store.ListAsync(accepted: true, 200), f => f.Id == id).AcceptedAt);
+        AdminAuditLog entry = Assert.Single(await read.AdminAuditLogs.Where(a => a.ResourceKey == id.ToString()).ToListAsync());
+        Assert.Equal(("admin-1", "scan_probe.note row=row-1 rule=sql-after-quote"), (entry.ActorKeycloakUserId, entry.Detail));
+    }
+
+    [Fact]
+    public async Task TheList_IsNewestFirst_StopsAtTheLimit_AndTheCountsAreOfAll()
+    {
+        await ExecuteAsync("INSERT INTO core.scan_probe (id, note) VALUES ('old', {0}), ('mid', {0}), ('new', {0}), ('done', {0})", Payload);
+        await ScanAsync();
+        await ExecuteAsync(
+            "UPDATE core.stored_text_findings SET first_seen_at = CASE row_key WHEN 'old' THEN now() + interval '1 day' "
+            + "WHEN 'mid' THEN now() + interval '2 days' ELSE now() + interval '3 days' END, "
+            + "accepted_at = CASE row_key WHEN 'done' THEN now() END WHERE table_name = 'scan_probe'");
+
+        await using TitanDbContext db = pg.NewDbContext();
+        var store = new StoredTextFindingStore(db);
+        IReadOnlyList<StoredTextFindingRow> newest = await store.ListAsync(accepted: false, 2);
+        StoredTextFindingCounts counts = await store.CountAsync();
+
+        Assert.Equal(["new", "mid"], newest.Select(f => f.RowKey));
+        Assert.Equal(await db.StoredTextFindings.CountAsync(f => f.AcceptedAt == null), counts.Open);
+        Assert.Equal(await db.StoredTextFindings.CountAsync(f => f.AcceptedAt != null), counts.Accepted);
+        Assert.True(counts is { Open: >= 3, Accepted: >= 1 }, counts.ToString());
     }
 
     // What the migrations seed (sizes, offerings, templates) is Titan's own text.
