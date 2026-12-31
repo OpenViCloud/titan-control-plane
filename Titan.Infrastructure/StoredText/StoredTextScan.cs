@@ -151,6 +151,7 @@ public sealed class StoredTextScan(TitanDbContext db, IJobPassLock passLock, Tim
         // At the ceiling the pass stopped looking, so what it did not see may still be there.
         bool sawEverything = sightings.Count < MaxFindings;
         int kept = 0;
+        var changed = new HashSet<Place>();
         foreach (StoredTextFinding finding in known)
         {
             var place = new Place(finding.TableName, finding.ColumnName, finding.RowKey);
@@ -159,6 +160,10 @@ public sealed class StoredTextScan(TitanDbContext db, IJobPassLock passLock, Tim
             bool hasChanged = isSeen && finding.ValueSha256 != sighting!.ValueSha256;
             if (hasChanged || (!isSeen && sawEverything))
             {
+                if (hasChanged)
+                {
+                    changed.Add(place);
+                }
                 db.StoredTextFindings.Remove(finding);
                 continue;
             }
@@ -170,7 +175,8 @@ public sealed class StoredTextScan(TitanDbContext db, IJobPassLock passLock, Tim
             }
         }
         var opened = new List<StoredTextFinding>();
-        foreach (var (place, sighting) in sightings.Take(Math.Max(0, MaxFindings - kept)))
+        // The changed ones first: at the ceiling they must not lose the place they had.
+        foreach (var (place, sighting) in sightings.OrderByDescending(s => changed.Contains(s.Key)).Take(Math.Max(0, MaxFindings - kept)))
         {
             var finding = new StoredTextFinding
             {

@@ -5,6 +5,7 @@ namespace Titan.Application.Abstractions;
 public interface IJobPassLock
 {
     /// Waits until no other pass of the job holds the lock, then holds it until the scope's next save commits, or the
-    /// scope ends. Taken before the pass reads anything, so a pass reads what the one before it saved.
+    /// scope ends. A pass that reads and saves in one transaction takes it before it reads anything, so it reads what the one
+    /// before it saved.
     Task TakeAsync(string job, CancellationToken ct);
 }

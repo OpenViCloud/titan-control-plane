@@ -147,17 +147,21 @@ public class StoredTextScanDbTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task AFlood_StopsAtTheCeiling_AndForgetsNoFinding()
     {
-        await ExecuteAsync("INSERT INTO core.scan_probe (id, note) VALUES ('zz-first', {0})", Payload);
+        await ExecuteAsync("INSERT INTO core.scan_probe (id, note) VALUES ('gone', {0}), ('changed', {0})", Payload);
         await ScanAsync();
         await ExecuteAsync("DELETE FROM core.scan_probe");
-        await ExecuteAsync(
-            "INSERT INTO core.scan_probe (id, note) SELECT 'row-' || i, {0} FROM generate_series(1, {1}) i", Payload, StoredTextScan.MaxFindings + 1);
+        const string flood = "INSERT INTO core.scan_probe (id, note) SELECT 'row-' || i, {0} FROM generate_series({1}, {2}) i";
+        await ExecuteAsync(flood, Payload, 1, StoredTextScan.MaxFindings - 1);
+        await ExecuteAsync("INSERT INTO core.scan_probe (id, note) VALUES ('changed', {0})", Payload + " again");
+        await ExecuteAsync(flood, Payload, StoredTextScan.MaxFindings, StoredTextScan.MaxFindings + 1);
 
         await ScanAsync();
 
-        List<StoredTextFinding> found = await FindingsAsync();
-        Assert.Equal(StoredTextScan.MaxFindings, found.Count);
-        Assert.Contains(found, f => f.RowKey == "zz-first");
+        await using TitanDbContext db = pg.NewDbContext();
+        Assert.Equal(StoredTextScan.MaxFindings, await db.StoredTextFindings.CountAsync());
+        List<string> rows = (await FindingsAsync()).Select(f => f.RowKey).ToList();
+        Assert.Contains("gone", rows);
+        Assert.Contains("changed", rows);
     }
 
     [Fact]

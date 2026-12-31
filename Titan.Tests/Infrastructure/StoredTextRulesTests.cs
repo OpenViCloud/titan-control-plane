@@ -61,8 +61,22 @@ public class StoredTextRulesTests
     [InlineData("x'; COPY core.vms TO PROGRAM 'sh'")]
     [InlineData("x'; GRANT ALL ON core.vms TO public")]
     [InlineData("a UNION/* * */SELECT b")]
+    [InlineData("x'; COPY (SELECT 1) TO PROGRAM 'sh'")]
+    [InlineData("x'; SELECT pg_read_file('/etc/passwd')")]
+    [InlineData("x'; TRUNCATE core.vms CASCADE")]
+    [InlineData("x'; ALTER SYSTEM SET a = 1")]
+    [InlineData("x'; DROP OWNED BY titan")]
+    [InlineData("x'; CREATE TEMP TABLE a (b text)")]
+    [InlineData("x'; UPDATE ONLY core.vms v SET a = 1")]
     public void AStatementAfterABreakout_IsFound_InAScriptToo(string value) =>
         Assert.Equal("sql", StoredTextRules.Judge("vms", "user_data", value));
+
+    // Text from the bank or a sign-in token is no script, so the first word of a statement is enough.
+    [Theory]
+    [InlineData("payment_transactions", "raw_content")]
+    [InlineData("tenants", "name")]
+    public void AWordOfSqlAfterABreakout_IsEnough_OutsideAScript(string table, string column) =>
+        Assert.Equal("sql", StoredTextRules.Judge(table, column, "x'; EXECUTE a"));
 
     [Theory]
     [InlineData("api_tokens", "secret_hash", "not a hash")]
@@ -88,7 +102,8 @@ public class StoredTextRulesTests
     [Theory]
     [InlineData("[")]
     [InlineData("{\"a\":\"\\ud800\"}")]
-    public void TextThatOnlyLooksLikeJson_IsJudgedAsItIs(string text) =>
+    [InlineData("{\"\\ud800\":1}")]
+    public void TextThatCannotBeReadAsJson_IsJudgedAsItIs(string text) =>
         Assert.Null(StoredTextRules.Judge("provider_commands", "last_error", text));
 
     [Fact]
@@ -103,7 +118,16 @@ public class StoredTextRulesTests
     [InlineData("' or a")]
     public void ALongValue_BuiltToSlowThePatterns_IsJudgedInTime(string piece)
     {
-        string value = string.Concat(Enumerable.Repeat(piece, 1_000_000 / piece.Length));
+        AssertJudgedInTime(string.Concat(Enumerable.Repeat(piece, 1_000_000 / piece.Length)));
+    }
+
+    // 32,768 bytes is the most user data /v1 takes.
+    [Fact]
+    public void JsonWhoseNamesCannotBeRead_IsJudgedInTime() =>
+        AssertJudgedInTime("{" + string.Join(",", Enumerable.Repeat("\"\\ud800\":1", 2_900)) + "}");
+
+    private static void AssertJudgedInTime(string value)
+    {
         var watch = Stopwatch.StartNew();
         StoredTextRules.Judge("vms", "user_data", value);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"took {watch.Elapsed}");

@@ -67,12 +67,21 @@ public static class StoredTextRules
 
     private static readonly Regex SqlComment = new(@"/\*.*?\*/", Linear | RegexOptions.Singleline);
 
-    // After a quote or a bracket and a semicolon: a statement, not only its first word, which scripts use too ("$DIR"; exec x).
-    private const string Statement =
-        @"((drop|alter|create|truncate)\s+(or\s+replace\s+)?(table|database|schema|user|role|function|procedure|view|index|extension|trigger)\b"
-        + @"|truncate\s+[\w.""]+\s*(;|--|$)"
-        + @"|delete\s+from\b|insert\s+into\b|select\b[^;]*\bfrom\b|update\s+[\w.""]+\s+set\b"
-        + @"|(grant|revoke)\b[^;]*\b(to|from)\b|copy\s+[\w.""]+\s+(to|from)\b|exec(ute)?\s+(immediate|xp_|sp_))";
+    // A quote or a bracket and a semicolon end a query's own text; what follows is the attacker's.
+    private const string Breakout = @"['"")]\s*;\s*";
+
+    private static readonly Regex SqlWord = new(
+        Breakout + @"(select|insert|update|delete|drop|alter|create|truncate|exec|execute|grant|revoke|copy)\b", Linear);
+
+    // Scripts use those words too ("$DIR"; exec x), so in one more of the statement must follow.
+    private static readonly Regex SqlStatement = new(
+        Breakout
+        + @"((drop|alter|create)\s+(or\s+replace\s+|temp\s+|temporary\s+|unlogged\s+|unique\s+)?"
+        + @"(table|database|schema|user|role|function|procedure|view|index|extension|trigger|system|owned)\b"
+        + @"|truncate\s+[\w""]|delete\s+from\b|insert\s+into\b|select\b[^;]*\bfrom\b|select\s+\w+\s*\("
+        + @"|update\s+(only\s+)?[\w.""]+\s+(as\s+)?(\w+\s+)?set\b"
+        + @"|(grant|revoke)\b[^;]*\b(to|from)\b|copy\b[^;]*\b(to|from)\s+(program|stdin|stdout)\b|copy\s+[\w.""]+\s+(to|from)\b"
+        + @"|exec(ute)?\s+(immediate|xp_|sp_))", Linear);
 
     private static readonly (string Kind, Regex Pattern)[] Attacks =
     [
@@ -80,7 +89,6 @@ public static class StoredTextRules
         ("html", new Regex(@"<\s*(script|iframe|object|embed|svg|img)\b|javascript:|\bon(error|load|click|focus|mouseover)\s*=", Linear)),
         ("sql", new Regex(
             @"\bunion\s+(all\s+)?select\b"
-            + @"|['"")]\s*;\s*" + Statement
             + @"|['"")]\s*;\s*--"
             + @"|'\s*or\s+'?\w+'?\s*=\s*'?\w"
             + @"|\bpg_sleep\s*\(", Linear)),
@@ -137,6 +145,11 @@ public static class StoredTextRules
                 return kind;
             }
         }
+        Regex sql = rule == ColumnRule.Script ? SqlStatement : SqlWord;
+        if (sql.IsMatch(text) || sql.IsMatch(withoutComments))
+        {
+            return "sql";
+        }
         if (rule != ColumnRule.Script && text.Contains("$(", StringComparison.Ordinal))
         {
             return "shell";
@@ -173,20 +186,21 @@ public static class StoredTextRules
         switch (element.ValueKind)
         {
             case JsonValueKind.String:
-                return JudgeText(rule, Read(() => element.GetString()!, element));
+                return JudgeText(rule, Read(() => element.GetString()!, element.GetRawText));
             case JsonValueKind.Array:
                 return element.EnumerateArray().Select(item => JudgeElement(rule, item)).FirstOrDefault(kind => kind != null);
             case JsonValueKind.Object:
                 return element.EnumerateObject()
-                    .Select(property => JudgeText(rule, Read(() => property.Name, element)) ?? JudgeElement(rule, property.Value))
+                    .Select(property => JudgeText(rule, Read(() => property.Name, property.ToString)) ?? JudgeElement(rule, property.Value))
                     .FirstOrDefault(kind => kind != null);
             default:
                 return null;
         }
     }
 
-    // Half of a surrogate pair parses and throws when it is read: that string is judged as it was written.
-    private static string Read(Func<string> text, JsonElement source)
+    // Half of a surrogate pair parses and throws when it is read: that string, or the property it names, is judged as it was
+    // written.
+    private static string Read(Func<string> text, Func<string> asWritten)
     {
         try
         {
@@ -194,7 +208,7 @@ public static class StoredTextRules
         }
         catch (InvalidOperationException)
         {
-            return source.GetRawText();
+            return asWritten();
         }
     }
 }
