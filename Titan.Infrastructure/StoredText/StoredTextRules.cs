@@ -15,7 +15,8 @@ public static class StoredTextRules
         /// Text that may hold punctuation the gate refuses: only an attack's own shapes count. Those shapes are guesses, so
         /// harmless text can match one; an operator then accepts the finding.
         Prose,
-        /// As Prose, for a script that runs in the customer's own VM or function: a $(...) in it is ordinary.
+        /// As Prose, for a script that runs in the customer's own VM or function: a $(...) in it is ordinary,
+        /// and a word SQL also has is too, so only more of a statement counts.
         Script,
         Hash,
         PublicKey,
@@ -67,13 +68,13 @@ public static class StoredTextRules
 
     private static readonly Regex SqlComment = new(@"/\*.*?\*/", Linear | RegexOptions.Singleline);
 
-    // A quote or a bracket and a semicolon end a query's own text; what follows is the attacker's.
+    // A quote or a bracket and a semicolon can end a query's own text; SQL after it would be the attacker's.
     private const string Breakout = @"['"")]\s*;\s*";
 
     private static readonly Regex SqlWord = new(
         Breakout + @"(select|insert|update|delete|drop|alter|create|truncate|exec|execute|grant|revoke|copy)\b", Linear);
 
-    // Scripts use those words too ("$DIR"; exec x), so in one more of the statement must follow.
+    // Scripts use those words too ("$DIR"; exec x), so in a script more of the statement must follow.
     private static readonly Regex SqlStatement = new(
         Breakout
         + @"((drop|alter|create)\s+(or\s+replace\s+|temp\s+|temporary\s+|unlogged\s+|unique\s+)?"
