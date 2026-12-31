@@ -4,16 +4,16 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace Titan.Infrastructure.StoredText;
 
 /// One stored value that looks like an attack, by where it is; the value itself is never copied here
-/// (titan-ops architecture/background-jobs.md#stored-text-scan). Not a domain aggregate.
+/// (titan-ops architecture/background-jobs.md#background-jobs). Not a domain aggregate.
 public class StoredTextFinding
 {
     public Guid Id { get; set; }
     public string TableName { get; set; } = "";
     public string ColumnName { get; set; } = "";
-    /// The row's primary key, or "sha256:" and its hash when the key is itself text that may not be repeated.
+    /// The row's primary key, or "sha256:" and its hash when the key is long or is itself text that may not be repeated.
     public string RowKey { get; set; } = "";
     public string Kind { get; set; } = "";
-    /// Tells a value that changed, which opens an accepted finding again.
+    /// Tells a value that changed, which is a finding of its own.
     public string ValueSha256 { get; set; } = "";
     public DateTimeOffset FirstSeenAt { get; set; }
     public DateTimeOffset? AcceptedAt { get; set; }

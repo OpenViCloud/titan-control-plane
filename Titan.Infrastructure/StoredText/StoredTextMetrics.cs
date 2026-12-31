@@ -7,10 +7,10 @@ using Titan.Infrastructure.Persistence;
 namespace Titan.Infrastructure.StoredText;
 
 /// The open findings as gauges, read from the database at each scrape, so every pod answers the same whichever one ran the
-/// pass (titan-ops architecture/background-jobs.md#stored-text-scan).
+/// pass (titan-ops architecture/background-jobs.md#background-jobs).
 public sealed class StoredTextMetrics(IServiceScopeFactory scopes, ILogger<StoredTextMetrics> logger)
 {
-    /// One series, so one line of an alert, per finding; the total counts the rest.
+    /// One series, so one line of an alert, per finding; the total counts them all.
     public const int MaxSeries = 20;
 
     private static readonly Gauge Open = Metrics.CreateGauge(

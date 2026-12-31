@@ -3,7 +3,7 @@ using Titan.Infrastructure.StoredText;
 
 namespace Titan.Tests.Infrastructure;
 
-/// What the stored text scan calls suspicious, column by column (titan-ops architecture/background-jobs.md#stored-text-scan).
+/// What the stored text scan calls suspicious, column by column (titan-ops architecture/background-jobs.md#background-jobs).
 public class StoredTextRulesTests
 {
     [Theory]
@@ -41,6 +41,29 @@ public class StoredTextRulesTests
         Assert.Equal("sql", StoredTextRules.Judge("vms", "user_data", script + "x'); DROP TABLE core.vms;--"));
     }
 
+    // A quote or a bracket, a semicolon, then a word SQL also has: what scripts are made of.
+    [Theory]
+    [InlineData("cd \"$APP_DIR\"; exec ./server")]
+    [InlineData("mysql -e \"CREATE DATABASE a\"; update-grub")]
+    [InlineData("cleanup();\ndelete cache.x;")]
+    [InlineData("select_disk 'a'; create_volume; copy 'a' 'b'; grant_access")]
+    public void AScript_WhoseCommandsShareAWordWithSql_IsNotSuspicious(string script) =>
+        Assert.Null(StoredTextRules.Judge("vms", "user_data", script));
+
+    [Theory]
+    [InlineData("x'; DELETE FROM core.vms")]
+    [InlineData("x'; delete\nfrom core.vms")]
+    [InlineData("x'); INSERT INTO core.tenants VALUES (1)")]
+    [InlineData("x'; UPDATE core.wallets SET balance = 1")]
+    [InlineData("x'; SELECT version() FROM a")]
+    [InlineData("x'; ALTER ROLE titan SUPERUSER")]
+    [InlineData("x'; CREATE OR REPLACE FUNCTION f()")]
+    [InlineData("x'; COPY core.vms TO PROGRAM 'sh'")]
+    [InlineData("x'; GRANT ALL ON core.vms TO public")]
+    [InlineData("a UNION/* * */SELECT b")]
+    public void AStatementAfterABreakout_IsFound_InAScriptToo(string value) =>
+        Assert.Equal("sql", StoredTextRules.Judge("vms", "user_data", value));
+
     [Theory]
     [InlineData("api_tokens", "secret_hash", "not a hash")]
     [InlineData("ssh_keys", "public_key", "ssh-ed25519 AAAA comment here")]
@@ -53,6 +76,8 @@ public class StoredTextRulesTests
     [InlineData("{\"title\":\"\\u003Cscript\\u003E\"}")]
     [InlineData("{\"a\":[{\"b\":\"\\u003cscript>\"}]}")]
     [InlineData("{\"\\u003cscript>\":1}")]
+    // Half of a surrogate pair cannot be read as text, and must not hide the string beside it.
+    [InlineData("{\"a\":\"\\ud800\",\"b\":\"\\u003cscript>\"}")]
     public void Json_IsReadBeforeItIsJudged(string json) =>
         Assert.Equal("html", StoredTextRules.Judge("idempotency_keys", "response_body", json));
 

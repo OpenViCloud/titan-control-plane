@@ -7,7 +7,7 @@ using Titan.Infrastructure.Persistence;
 namespace Titan.Infrastructure.Endpoints.Internal;
 
 /// An operator has read the value and it is harmless: its alert ends until the value changes. The customer's row is not
-/// touched (titan-ops architecture/background-jobs.md#stored-text-scan).
+/// touched (titan-ops architecture/background-jobs.md#background-jobs).
 public class AcceptStoredTextFindingEndpoint(
     TitanDbContext db, TimeProvider clock, IConfiguration config, ILogger<AcceptStoredTextFindingEndpoint> logger)
     : EndpointWithoutRequest

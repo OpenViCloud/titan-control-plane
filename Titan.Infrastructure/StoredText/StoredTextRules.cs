@@ -4,7 +4,7 @@ using Titan.Infrastructure.Endpoints;
 
 namespace Titan.Infrastructure.StoredText;
 
-/// What the stored text scan looks for in each column (titan-ops architecture/background-jobs.md#stored-text-scan). A column
+/// What the stored text scan looks for in each column (titan-ops architecture/background-jobs.md#background-jobs). A column
 /// nobody declared is held to the input gate, so a new one is scanned under the strict rule without anyone naming it.
 public static class StoredTextRules
 {
@@ -12,9 +12,10 @@ public static class StoredTextRules
     {
         /// What /v1 lets a customer send.
         Gate,
-        /// Text that never passed the gate and may hold ordinary punctuation: only an attack's own shapes count.
+        /// Text that may hold punctuation the gate refuses: only an attack's own shapes count. Those shapes are guesses, so
+        /// harmless text can match one; an operator then accepts the finding.
         Prose,
-        /// As Prose, for a script that runs in the customer's own VM or function: shell in it is what it is for.
+        /// As Prose, for a script that runs in the customer's own VM or function: a $(...) in it is ordinary.
         Script,
         Hash,
         PublicKey,
@@ -25,23 +26,23 @@ public static class StoredTextRules
 
     private static readonly Dictionary<string, ColumnRule> Declared = new()
     {
-        // Written by Titan or a worker from an error, which quotes and brackets what it names.
+        // Titan's own "old -> new" and "source=...".
         ["admin_audit_log.detail"] = ColumnRule.Prose,
+        // Written by Titan or a worker from an error, which quotes and brackets what it names.
         ["backup_observations.error"] = ColumnRule.Prose,
         ["provider_commands.last_error"] = ColumnRule.Prose,
         ["wallet_mutations.last_error"] = ColumnRule.Prose,
         ["top_ups.failure_reason"] = ColumnRule.Prose,
         ["functions.suspension_failure_reason"] = ColumnRule.Prose,
         ["functions.suspension_failure_detail"] = ColumnRule.Prose,
-        // From the bank, through the payment webhook, which is outside the gate.
+        // From the bank, through the payment webhook, which is outside the gate; an admin may also give the last one.
         ["payment_transactions.id"] = ColumnRule.Prose,
         ["payment_transactions.gateway"] = ColumnRule.Prose,
         ["payment_transactions.raw_content"] = ColumnRule.Prose,
-        ["top_ups.payment_ref"] = ColumnRule.Prose,
         ["top_ups.payment_txn_ref"] = ColumnRule.Prose,
         // From the sign-in token.
         ["tenants.name"] = ColumnRule.Prose,
-        // A URL has a query string.
+        // The URL holds {arch}.
         ["vm_templates.image_url"] = ColumnRule.Prose,
         // An answer kept as JSON text, error sentences included.
         ["idempotency_keys.response_body"] = ColumnRule.Prose,
@@ -57,14 +58,21 @@ public static class StoredTextRules
         ["idempotency_keys.request_hash"] = ColumnRule.Hash,
         ["stored_text_findings.value_sha256"] = ColumnRule.Hash,
         ["ssh_keys.public_key"] = ColumnRule.PublicKey,
-        // Random base64url: one prefix in some hundreds holds "--".
+        // Random base64url: about one prefix in 1,400 holds "--".
         ["api_tokens.prefix"] = ColumnRule.TokenPrefix,
     };
 
     // The same two columns on every resource a worker reports on.
     private static readonly HashSet<string> ProseOnEveryTable = ["request_failure_reason", "request_failure_detail"];
 
-    private static readonly Regex SqlComment = new(@"/\*[^*]*\*/", Linear);
+    private static readonly Regex SqlComment = new(@"/\*.*?\*/", Linear | RegexOptions.Singleline);
+
+    // After a quote or a bracket and a semicolon: a statement, not only its first word, which scripts use too ("$DIR"; exec x).
+    private const string Statement =
+        @"((drop|alter|create|truncate)\s+(or\s+replace\s+)?(table|database|schema|user|role|function|procedure|view|index|extension|trigger)\b"
+        + @"|truncate\s+[\w.""]+\s*(;|--|$)"
+        + @"|delete\s+from\b|insert\s+into\b|select\b[^;]*\bfrom\b|update\s+[\w.""]+\s+set\b"
+        + @"|(grant|revoke)\b[^;]*\b(to|from)\b|copy\s+[\w.""]+\s+(to|from)\b|exec(ute)?\s+(immediate|xp_|sp_))";
 
     private static readonly (string Kind, Regex Pattern)[] Attacks =
     [
@@ -72,7 +80,7 @@ public static class StoredTextRules
         ("html", new Regex(@"<\s*(script|iframe|object|embed|svg|img)\b|javascript:|\bon(error|load|click|focus|mouseover)\s*=", Linear)),
         ("sql", new Regex(
             @"\bunion\s+(all\s+)?select\b"
-            + @"|['"")]\s*;\s*(select|insert|update|delete|drop|alter|create|truncate|exec|execute|grant|revoke|copy)\b"
+            + @"|['"")]\s*;\s*" + Statement
             + @"|['"")]\s*;\s*--"
             + @"|'\s*or\s+'?\w+'?\s*=\s*'?\w"
             + @"|\bpg_sleep\s*\(", Linear)),
@@ -158,10 +166,6 @@ public static class StoredTextRules
         {
             return false;
         }
-        catch (InvalidOperationException) // half of a surrogate pair parses and throws when it is read
-        {
-            return false;
-        }
     }
 
     private static string? JudgeElement(ColumnRule rule, JsonElement element)
@@ -169,15 +173,28 @@ public static class StoredTextRules
         switch (element.ValueKind)
         {
             case JsonValueKind.String:
-                return JudgeText(rule, element.GetString()!);
+                return JudgeText(rule, Read(() => element.GetString()!, element));
             case JsonValueKind.Array:
                 return element.EnumerateArray().Select(item => JudgeElement(rule, item)).FirstOrDefault(kind => kind != null);
             case JsonValueKind.Object:
                 return element.EnumerateObject()
-                    .Select(property => JudgeText(rule, property.Name) ?? JudgeElement(rule, property.Value))
+                    .Select(property => JudgeText(rule, Read(() => property.Name, element)) ?? JudgeElement(rule, property.Value))
                     .FirstOrDefault(kind => kind != null);
             default:
                 return null;
+        }
+    }
+
+    // Half of a surrogate pair parses and throws when it is read: that string is judged as it was written.
+    private static string Read(Func<string> text, JsonElement source)
+    {
+        try
+        {
+            return text();
+        }
+        catch (InvalidOperationException)
+        {
+            return source.GetRawText();
         }
     }
 }

@@ -6,7 +6,7 @@ using Titan.Infrastructure.StoredText;
 namespace Titan.Tests.Infrastructure.Integration;
 
 /// The scan reads the schema and every row with SQL of its own, so it is measured on Postgres
-/// (titan-ops architecture/background-jobs.md#stored-text-scan). Rows are written as an intruder would: straight into tables.
+/// (titan-ops architecture/background-jobs.md#background-jobs). Rows are written as an intruder would: straight into tables.
 /// The collection's database is shared, so each test looks at its own rows. Category=Integration.
 [Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
@@ -82,7 +82,8 @@ public class StoredTextScanDbTests(PostgresFixture pg) : IAsyncLifetime
         await ScanAsync();
         StoredTextFinding changed = Assert.Single(await FindingsAsync());
         Assert.Null(changed.AcceptedAt);
-        Assert.Equal(same.Id, changed.Id);
+        // An operator who read the value before accepts by an id that no longer exists, not the value nobody has read.
+        Assert.NotEqual(same.Id, changed.Id);
         Assert.True(changed.FirstSeenAt > same.FirstSeenAt);
     }
 
@@ -124,7 +125,7 @@ public class StoredTextScanDbTests(PostgresFixture pg) : IAsyncLifetime
     {
         await ScanAsync();
 
-        foreach (string table in new[] { "vm_offerings", "volume_offerings", "snapshot_offerings", "vm_templates", "function_runtimes", "meter_ticks", "stored_text_findings", "__EFMigrationsHistory" })
+        foreach (string table in new[] { "vm_offerings", "volume_offerings", "snapshot_offerings", "vm_templates", "function_runtimes", "meter_ticks", "stored_text_findings", "public.__EFMigrationsHistory" })
         {
             Assert.Empty(await FindingsAsync(table));
         }
@@ -155,12 +156,12 @@ public class StoredTextScanDbTests(PostgresFixture pg) : IAsyncLifetime
         await ScanAsync();
 
         List<StoredTextFinding> found = await FindingsAsync();
-        Assert.InRange(found.Count, 2, StoredTextScan.MaxFindings + 1);
+        Assert.Equal(StoredTextScan.MaxFindings, found.Count);
         Assert.Contains(found, f => f.RowKey == "zz-first");
     }
 
     [Fact]
-    public async Task TwoPassesAtOnce_BothEnd_WithOneFinding()
+    public async Task PassesAtOnce_AllEnd_WithOneFinding()
     {
         await ExecuteAsync("INSERT INTO core.scan_probe (id, note) VALUES ('row-1', {0})", Payload);
 

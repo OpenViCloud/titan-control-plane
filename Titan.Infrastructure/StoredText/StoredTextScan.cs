@@ -11,14 +11,14 @@ using Titan.Infrastructure.Persistence;
 namespace Titan.Infrastructure.StoredText;
 
 /// Reads every text and JSON column of the database, found in the schema, and records which rows hold text shaped like an
-/// attack: the input gate judges what /v1 is sent, not what is already stored or came another way. It reports and mends
-/// nothing (titan-ops architecture/background-jobs.md#stored-text-scan).
+/// attack: the input gate judges what /v1 is sent, not what is already stored or came another way. It only reports; it mends
+/// nothing (titan-ops architecture/background-jobs.md#background-jobs).
 public sealed class StoredTextScan(TitanDbContext db, IJobPassLock passLock, TimeProvider clock, ILogger<StoredTextScan> logger)
     : IScheduledJob
 {
     public const string JobName = "stored-text-scan";
 
-    /// A flood of findings must not fill the pod's memory or the table; the count that is reached says enough.
+    /// A flood of findings must not fill the pod's memory or the table, however many passes see it.
     public const int MaxFindings = 10_000;
 
     private const int MaxKeyLength = 200;
@@ -143,32 +143,34 @@ public sealed class StoredTextScan(TitanDbContext db, IJobPassLock passLock, Tim
 
     private async Task RecordAsync(Dictionary<Place, Sighting> sightings, CancellationToken ct)
     {
+        // After the reads, unlike the other passes: the lock lives in one transaction and the reads take one per table. Of two
+        // passes at once the later save may rest on the older reads; the next pass puts that right.
         await passLock.TakeAsync(JobName, ct);
         DateTimeOffset now = clock.GetUtcNow();
         List<StoredTextFinding> known = await db.StoredTextFindings.ToListAsync(ct);
         // At the ceiling the pass stopped looking, so what it did not see may still be there.
         bool sawEverything = sightings.Count < MaxFindings;
-        var opened = new List<StoredTextFinding>();
+        int kept = 0;
         foreach (StoredTextFinding finding in known)
         {
-            if (!sightings.Remove(new Place(finding.TableName, finding.ColumnName, finding.RowKey), out Sighting? sighting))
+            var place = new Place(finding.TableName, finding.ColumnName, finding.RowKey);
+            bool isSeen = sightings.TryGetValue(place, out Sighting? sighting);
+            // A value that changed is a new finding with a new id: accepting the old id must not accept what nobody has read.
+            bool hasChanged = isSeen && finding.ValueSha256 != sighting!.ValueSha256;
+            if (hasChanged || (!isSeen && sawEverything))
             {
-                if (sawEverything)
-                {
-                    db.StoredTextFindings.Remove(finding);
-                }
+                db.StoredTextFindings.Remove(finding);
                 continue;
             }
-            finding.Kind = sighting.Kind;
-            if (finding.ValueSha256 != sighting.ValueSha256)
+            kept++;
+            if (isSeen)
             {
-                finding.ValueSha256 = sighting.ValueSha256;
-                finding.FirstSeenAt = now;
-                finding.AcceptedAt = null;
-                opened.Add(finding);
+                finding.Kind = sighting!.Kind;
+                sightings.Remove(place);
             }
         }
-        foreach (var (place, sighting) in sightings)
+        var opened = new List<StoredTextFinding>();
+        foreach (var (place, sighting) in sightings.Take(Math.Max(0, MaxFindings - kept)))
         {
             var finding = new StoredTextFinding
             {
