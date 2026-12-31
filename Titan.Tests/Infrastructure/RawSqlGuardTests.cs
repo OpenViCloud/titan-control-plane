@@ -2,12 +2,13 @@ using System.Text.RegularExpressions;
 
 namespace Titan.Tests.Infrastructure;
 
-/// SQL takes its values as parameters (titan-ops architecture/http-contract.md#input-gate). The two files below build a
-/// multi-row INSERT and put only parameter numbers into the text. Reads source text: a new way to run SQL that the
+/// SQL takes its values as parameters (titan-ops architecture/http-contract.md#input-gate). Of the files below, two build
+/// a multi-row INSERT and put only parameter numbers into the text, and the stored text scan names tables and columns it
+/// read from the catalog, quoted. Reads source text: a new way to run SQL that the
 /// pattern does not name is invisible to it.
 public class RawSqlGuardTests
 {
-    private static readonly string[] BuildTheirSql = ["FunctionUsageStore.cs", "VmMetricStore.cs"];
+    private static readonly string[] BuildTheirSql = ["FunctionUsageStore.cs", "StoredTextScan.cs", "VmMetricStore.cs"];
 
     private static readonly Regex RawSql = new(
         @"\b(ExecuteSqlRaw(Async)?|FromSqlRaw|SqlQueryRaw|CommandText|NpgsqlCommand|NpgsqlBatchCommand|CreateDbCommand|CreateCommand)\b");
