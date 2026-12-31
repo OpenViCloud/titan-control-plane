@@ -8,8 +8,8 @@ using Titan.Infrastructure.StoredText;
 
 namespace Titan.Tests.Api;
 
-/// What an operator sees of the stored text scan: the gauges an alert reads, and the route that ends one
-/// (titan-ops architecture/background-jobs.md#background-jobs).
+/// What an operator sees of the stored text scan: the gauges an alert reads, the route that ends one, and the two
+/// routes of the admin portal (titan-ops architecture/background-jobs.md#background-jobs).
 // FullHost — its own CI process, for the reason CatalogContractTests gives.
 [Trait("Category", "FullHost")]
 [Collection("Http")]

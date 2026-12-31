@@ -11,12 +11,12 @@ public class AdminAuditLog : IAggregateRoot
     public string Action { get; private set; } = default!;              // e.g. "vm.delete.cross_tenant"
     public string ActorKeycloakUserId { get; private set; } = default!;
     public string ResourceType { get; private set; } = default!;        // e.g. "vm"
-    public Guid ResourceId { get; private set; }                        // when the resource is GUID-keyed
+    public Guid ResourceId { get; private set; }                        // Guid.Empty on a platform row
     public Guid OwnerTenantId { get; private set; }                     // Guid.Empty = platform-scope
     public DateTimeOffset CreatedAt { get; private set; }
 
-    /// For string-keyed resources: catalog offerings use slugs ("s"/"m"/"standard"), so ResourceId alone cannot
-    /// say which row an action touched. Null for GUID-keyed resources.
+    /// What a platform row names instead of ResourceId: an offering's slug ("s"/"m"/"standard"), a finding's id.
+    /// Null on a row that has an owning tenant.
     public string? ResourceKey { get; private set; }
 
     /// e.g. "161.388 -> 400000.000000": without it the trail says a price changed but not to what.
@@ -24,7 +24,7 @@ public class AdminAuditLog : IAggregateRoot
 
     private AdminAuditLog() { }
 
-    /// No owning tenant (a price applies to every tenant), so OwnerTenantId is Guid.Empty. Readers must render
+    /// For what belongs to the platform, such as a price or a finding: OwnerTenantId is Guid.Empty. Readers must render
     /// that as "platform", not as a tenant whose id happens to be all zeros.
     public static AdminAuditLog CreatePlatform(
         string action, string? actorKeycloakUserId, string resourceType, string resourceKey, string detail) =>

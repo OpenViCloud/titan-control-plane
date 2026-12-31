@@ -47,6 +47,17 @@ public class StoredTextFindingAdminTests
     }
 
     [Fact]
+    public async Task AcceptingAFindingWithNoRuleYet_RecordsItsKind()
+    {
+        StoredTextFindingRow finding = Finding() with { Rule = null };
+        Holds(finding);
+
+        await Accept().HandleAsync(new AcceptStoredTextFindingCommand(finding.Id));
+
+        Assert.Equal("vms.user_data row=row-1 rule=html", Assert.Single(_audit.Staged).Detail);
+    }
+
+    [Fact]
     public async Task AcceptingAgain_Succeeds_AndRecordsNothing()
     {
         StoredTextFindingRow finding = Finding(acceptedAt: Now.AddMinutes(-5));

@@ -30,7 +30,7 @@ public static class StoredTextRules
 
     private static readonly Dictionary<string, ColumnRule> Declared = new()
     {
-        // Titan's own "old -> new" and "source=...".
+        // Titan's own text: "old -> new", "source=...", "table.column row=...".
         ["admin_audit_log.detail"] = ColumnRule.Prose,
         // Written by Titan or a worker from an error, which quotes and brackets what it names.
         ["backup_observations.error"] = ColumnRule.Prose,

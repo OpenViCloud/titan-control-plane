@@ -394,7 +394,8 @@ public class ModuleBoundaryTests
             + "and its health rule (docs/features/backup/design.md#incus-backup). The two restore handlers read the archive they "
             + "restore from that cache and write an admin audit entry for every VM and volume they make "
             + "(titan-ops features/backup/design.md#restore-as-new-resource). ListBackupRestoresQueryHandler lists those restores "
-            + "from their provider command rows.",
+            + "from their provider command rows. AcceptStoredTextFindingCommandHandler writes an admin audit entry for a "
+            + "finding marked harmless (titan-ops architecture/tenancy-and-admin.md#admin-audit).",
     };
 
     // titan-ops architecture/code-structure.md#guard-sees-every-module — the anti-false-green check for the prefix table itself.

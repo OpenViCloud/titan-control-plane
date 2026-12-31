@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
+using Titan.Application.Abstractions;
 using Titan.Application.Commands.Admin.StoredText;
 using Titan.Application.Commands.Admin.StoredText.Contracts;
 using Titan.Domain.Aggregates.AdminAuditLog;
@@ -55,7 +56,7 @@ public class StoredTextScanDbTests(PostgresFixture pg) : IAsyncLifetime
 
         List<StoredTextFinding> found = await FindingsAsync();
         Assert.Equal([("doc", "html"), ("note", "sql"), ("tags", "sql")], found.Select(f => (f.ColumnName, f.Kind)));
-        Assert.Equal(["html-tag", "sql-quote-then-comment", "sql-quote-then-comment"], found.Select(f => f.Rule));
+        Assert.Equal(["html-tag", "sql-after-quote", "sql-after-quote"], found.Select(f => f.Rule));
         Assert.All(found, f => Assert.Equal("row-1", f.RowKey));
         Assert.All(found, f => Assert.DoesNotContain("DROP", string.Join("|", f.RowKey, f.Kind, f.ValueSha256)));
         Assert.NotEmpty(_logger.Lines);
@@ -162,7 +163,7 @@ public class StoredTextScanDbTests(PostgresFixture pg) : IAsyncLifetime
         await ScanAsync();
 
         StoredTextFinding found = Assert.Single(await FindingsAsync());
-        Assert.Equal("sql-quote-then-comment", found.Rule);
+        Assert.Equal("sql-after-quote", found.Rule);
         Assert.NotNull(found.AcceptedAt);
     }
 
@@ -186,7 +187,28 @@ public class StoredTextScanDbTests(PostgresFixture pg) : IAsyncLifetime
         Assert.DoesNotContain(await store.ListAsync(accepted: false, 200), f => f.Id == id);
         Assert.NotNull(Assert.Single(await store.ListAsync(accepted: true, 200), f => f.Id == id).AcceptedAt);
         AdminAuditLog entry = Assert.Single(await read.AdminAuditLogs.Where(a => a.ResourceKey == id.ToString()).ToListAsync());
-        Assert.Equal(("admin-1", "scan_probe.note row=row-1 rule=sql-quote-then-comment"), (entry.ActorKeycloakUserId, entry.Detail));
+        Assert.Equal(("admin-1", "scan_probe.note row=row-1 rule=sql-after-quote"), (entry.ActorKeycloakUserId, entry.Detail));
+    }
+
+    [Fact]
+    public async Task TheList_IsNewestFirst_StopsAtTheLimit_AndTheCountsAreOfAll()
+    {
+        await ExecuteAsync("INSERT INTO core.scan_probe (id, note) VALUES ('old', {0}), ('mid', {0}), ('new', {0}), ('done', {0})", Payload);
+        await ScanAsync();
+        await ExecuteAsync(
+            "UPDATE core.stored_text_findings SET first_seen_at = CASE row_key WHEN 'old' THEN now() + interval '1 day' "
+            + "WHEN 'mid' THEN now() + interval '2 days' ELSE now() + interval '3 days' END, "
+            + "accepted_at = CASE row_key WHEN 'done' THEN now() END WHERE table_name = 'scan_probe'");
+
+        await using TitanDbContext db = pg.NewDbContext();
+        var store = new StoredTextFindingStore(db);
+        IReadOnlyList<StoredTextFindingRow> newest = await store.ListAsync(accepted: false, 2);
+        StoredTextFindingCounts counts = await store.CountAsync();
+
+        Assert.Equal(["new", "mid"], newest.Select(f => f.RowKey));
+        Assert.Equal(await db.StoredTextFindings.CountAsync(f => f.AcceptedAt == null), counts.Open);
+        Assert.Equal(await db.StoredTextFindings.CountAsync(f => f.AcceptedAt != null), counts.Accepted);
+        Assert.True(counts is { Open: >= 3, Accepted: >= 1 }, counts.ToString());
     }
 
     // What the migrations seed (sizes, offerings, templates) is Titan's own text.

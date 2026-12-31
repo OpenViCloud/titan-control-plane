@@ -13,7 +13,7 @@ public class StoredTextFinding
     /// The row's primary key, or "sha256:" and its hash when the key is long or is itself text that may not be repeated.
     public string RowKey { get; set; } = "";
     public string Kind { get; set; } = "";
-    /// The rule of StoredTextRules the value breaks; null on a finding older than this column, until the next pass.
+    /// The rule of StoredTextRules the value breaks; null on a finding older than this column, until a pass finds it again.
     public string? Rule { get; set; }
     /// Tells a value that changed, which is a finding of its own.
     public string ValueSha256 { get; set; } = "";
