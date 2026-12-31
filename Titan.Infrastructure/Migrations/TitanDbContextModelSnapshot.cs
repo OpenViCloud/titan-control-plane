@@ -2579,6 +2579,53 @@ namespace Titan.Infrastructure.Migrations
                     b.ToTable("wallet_sweeps", "core");
                 });
 
+            modelBuilder.Entity("Titan.Infrastructure.StoredText.StoredTextFinding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AcceptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("accepted_at");
+
+                    b.Property<string>("ColumnName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("column_name");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("RowKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("row_key");
+
+                    b.Property<string>("TableName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("table_name");
+
+                    b.Property<string>("ValueSha256")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("value_sha256");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TableName", "ColumnName", "RowKey")
+                        .IsUnique();
+
+                    b.ToTable("stored_text_findings", "core");
+                });
+
             modelBuilder.Entity("Titan.Domain.Aggregates.Function.Function", b =>
                 {
                     b.OwnsOne("Titan.Domain.Aggregates.Function.FunctionOperation", "Operation", b1 =>

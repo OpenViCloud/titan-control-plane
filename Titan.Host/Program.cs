@@ -371,6 +371,8 @@ builder.Services.AddScoped<IScheduledJob, ProviderCommandRetention>();
 builder.Services.AddOptions<VmMetricRetentionOptions>().BindConfiguration(VmMetricRetentionOptions.SectionName);
 builder.Services.AddScoped<IScheduledJob, VmMetricRetention>();
 builder.Services.AddScoped<IScheduledJob, UsageRecordRetention>();
+builder.Services.AddScoped<IScheduledJob, Titan.Infrastructure.StoredText.StoredTextScan>();
+builder.Services.AddSingleton<Titan.Infrastructure.StoredText.StoredTextMetrics>();
 // The sweeper is the only thing that makes a non-persistent bus safe; its CronJob runs a pass every IntervalSeconds, and
 // nothing alerts on its absence (/healthz/wallet only reports it, from the passes recorded in core.wallet_sweeps).
 builder.Services.AddOptions<WalletSweeperOptions>().BindConfiguration(WalletSweeperOptions.SectionName);
@@ -593,6 +595,11 @@ app.UseMiddleware<Titan.Infrastructure.Endpoints.SecurityHeadersMiddleware>();
 // Outside the exception handler, so a request that throws is counted with the code the handler answers, not the
 // 200 the response held when the exception passed.
 app.UseHttpMetrics();
+if (metricsPort > 0)
+{
+    var storedText = app.Services.GetRequiredService<Titan.Infrastructure.StoredText.StoredTextMetrics>();
+    Metrics.DefaultRegistry.AddBeforeCollectCallback(storedText.RefreshAsync);
+}
 
 // The exception handler clears the endpoint before it answers; putting it back keeps the route on that count.
 app.Use(async (context, next) =>

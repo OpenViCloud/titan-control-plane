@@ -26,6 +26,7 @@ using Titan.Domain.Aggregates.FunctionSecret;
 using Titan.Domain.Aggregates.VmTemplate;
 using Titan.Domain.Aggregates.VolumeOffering;
 using Titan.Domain.Values;
+using Titan.Infrastructure.StoredText;
 
 namespace Titan.Infrastructure.Persistence;
 
@@ -60,6 +61,7 @@ public class TitanDbContext(DbContextOptions<TitanDbContext> options) : DbContex
     public DbSet<ReconcilerPoll> ReconcilerPolls => Set<ReconcilerPoll>();
     public DbSet<MeterTick> MeterTicks => Set<MeterTick>();
     public DbSet<WalletSweep> WalletSweeps => Set<WalletSweep>();
+    public DbSet<StoredTextFinding> StoredTextFindings => Set<StoredTextFinding>();
     public DbSet<VmMetricSample> VmMetricSamples => Set<VmMetricSample>();
     public DbSet<VmTemplate> VmTemplates => Set<VmTemplate>();
     public DbSet<FunctionRuntime> FunctionRuntimes => Set<FunctionRuntime>();
