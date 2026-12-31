@@ -38,7 +38,7 @@ public sealed class StoredTextScan(TitanDbContext db, IJobPassLock passLock, Tim
 
     private sealed record Place(string Table, string Column, string RowKey);
 
-    private sealed record Sighting(string Kind, string ValueSha256);
+    private sealed record Sighting(StoredTextVerdict Verdict, string ValueSha256);
 
     public async Task RunAsync(CancellationToken ct)
     {
@@ -110,10 +110,10 @@ public sealed class StoredTextScan(TitanDbContext db, IJobPassLock passLock, Tim
                     continue;
                 }
                 string value = reader.GetString(i + 1);
-                string? kind = StoredTextRules.Judge(table.Label, texts[i].Name, value, isJson: texts[i].Type != "text");
-                if (kind != null)
+                StoredTextVerdict? verdict = StoredTextRules.Judge(table.Label, texts[i].Name, value, isJson: texts[i].Type != "text");
+                if (verdict != null)
                 {
-                    sightings[new Place(table.Label, texts[i].Name, NameOfRow(reader.GetString(0)))] = new Sighting(kind, Sha256(value));
+                    sightings[new Place(table.Label, texts[i].Name, NameOfRow(reader.GetString(0)))] = new Sighting(verdict, Sha256(value));
                 }
             }
         }, ct);
@@ -170,7 +170,8 @@ public sealed class StoredTextScan(TitanDbContext db, IJobPassLock passLock, Tim
             kept++;
             if (isSeen)
             {
-                finding.Kind = sighting!.Kind;
+                finding.Kind = sighting!.Verdict.Kind;
+                finding.Rule = sighting.Verdict.Rule;
                 sightings.Remove(place);
             }
         }
@@ -184,7 +185,8 @@ public sealed class StoredTextScan(TitanDbContext db, IJobPassLock passLock, Tim
                 TableName = place.Table,
                 ColumnName = place.Column,
                 RowKey = place.RowKey,
-                Kind = sighting.Kind,
+                Kind = sighting.Verdict.Kind,
+                Rule = sighting.Verdict.Rule,
                 ValueSha256 = sighting.ValueSha256,
                 FirstSeenAt = now,
             };

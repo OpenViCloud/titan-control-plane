@@ -4,6 +4,9 @@ using Titan.Infrastructure.Endpoints;
 
 namespace Titan.Infrastructure.StoredText;
 
+/// Kind is the family an alert names; Rule is the one pattern or format of it that the value breaks.
+public sealed record StoredTextVerdict(string Kind, string Rule);
+
 /// What the stored text scan looks for in each column (titan-ops architecture/background-jobs.md#background-jobs). A column
 /// nobody declared is held to the input gate, so a new one is scanned under the strict rule without anyone naming it.
 public static class StoredTextRules
@@ -84,16 +87,21 @@ public static class StoredTextRules
         + @"|(grant|revoke)\b[^;]*\b(to|from)\b|copy\b[^;]*\b(to|from)\s+(program|stdin|stdout)\b|copy\s+[\w.""]+\s+(to|from)\b"
         + @"|exec(ute)?\s+(immediate|xp_|sp_))", Linear);
 
-    private static readonly (string Kind, Regex Pattern)[] Attacks =
+    // The first one that matches names the finding.
+    private static readonly (StoredTextVerdict Verdict, Regex Pattern)[] Attacks =
     [
-        ("xml", new Regex(@"<!entity\b", Linear)),
-        ("html", new Regex(@"<\s*(script|iframe|object|embed|svg|img)\b|javascript:|\bon(error|load|click|focus|mouseover)\s*=", Linear)),
-        ("sql", new Regex(
-            @"\bunion\s+(all\s+)?select\b"
-            + @"|['"")]\s*;\s*--"
-            + @"|'\s*or\s+'?\w+'?\s*=\s*'?\w"
-            + @"|\bpg_sleep\s*\(", Linear)),
+        (new("xml", "xml-entity"), new Regex(@"<!entity\b", Linear)),
+        (new("html", "html-tag"), new Regex(@"<\s*(script|iframe|object|embed|svg|img)\b", Linear)),
+        (new("html", "html-script-url"), new Regex("javascript:", Linear)),
+        (new("html", "html-event-handler"), new Regex(@"\bon(error|load|click|focus|mouseover)\s*=", Linear)),
+        (new("sql", "sql-union-select"), new Regex(@"\bunion\s+(all\s+)?select\b", Linear)),
+        (new("sql", "sql-quote-then-comment"), new Regex(@"['"")]\s*;\s*--", Linear)),
+        (new("sql", "sql-always-true"), new Regex(@"'\s*or\s+'?\w+'?\s*=\s*'?\w", Linear)),
+        (new("sql", "sql-sleep"), new Regex(@"\bpg_sleep\s*\(", Linear)),
     ];
+
+    private static readonly StoredTextVerdict SqlAfterQuote = new("sql", "sql-after-quote");
+    private static readonly StoredTextVerdict ShellSubstitution = new("shell", "shell-substitution");
 
     private static readonly Regex HashShape = new("^(sha256:)?[0-9a-f]{64}$", Linear);
     private static readonly Regex PublicKeyShape = new("^[a-z0-9@.-]+ [a-z0-9+/]+={0,2}$", Linear);
@@ -101,14 +109,14 @@ public static class StoredTextRules
 
     public static IEnumerable<string> DeclaredColumns => Declared.Keys;
 
-    /// The kind of suspicious text the value is, or null. isJson says the column's type is JSON (or an array, read as one).
-    public static string? Judge(string table, string column, string value, bool isJson = false)
+    /// What makes the value suspicious, or null. isJson says the column's type is JSON (or an array, read as one).
+    public static StoredTextVerdict? Judge(string table, string column, string value, bool isJson = false)
     {
         ColumnRule rule = RuleOf(table, column);
         bool mayHoldJson = isJson || rule is ColumnRule.Prose or ColumnRule.Script;
-        if (mayHoldJson && TryJudgeJson(rule, value, out string? kind))
+        if (mayHoldJson && TryJudgeJson(rule, value, out StoredTextVerdict? verdict))
         {
-            return kind;
+            return verdict;
         }
         return JudgeText(rule, value);
     }
@@ -125,46 +133,47 @@ public static class StoredTextRules
         return Declared.GetValueOrDefault($"{table}.{column}", ColumnRule.Gate);
     }
 
-    private static string? JudgeText(ColumnRule rule, string text)
+    private static StoredTextVerdict? JudgeText(ColumnRule rule, string text)
     {
         switch (rule)
         {
             case ColumnRule.Hash:
-                return WrongFormatUnless(HashShape.IsMatch(text));
+                return WrongFormatUnless(HashShape.IsMatch(text), "not-a-hash");
             case ColumnRule.PublicKey:
-                return WrongFormatUnless(PublicKeyShape.IsMatch(text));
+                return WrongFormatUnless(PublicKeyShape.IsMatch(text), "not-a-public-key");
             case ColumnRule.TokenPrefix:
-                return WrongFormatUnless(TokenPrefixShape.IsMatch(text));
+                return WrongFormatUnless(TokenPrefixShape.IsMatch(text), "not-a-token-prefix");
         }
 
         // UNION/**/SELECT is UNION SELECT to a database.
         string withoutComments = SqlComment.Replace(text, " ");
-        foreach (var (kind, pattern) in Attacks)
+        foreach (var (verdict, pattern) in Attacks)
         {
             if (pattern.IsMatch(text) || pattern.IsMatch(withoutComments))
             {
-                return kind;
+                return verdict;
             }
         }
         Regex sql = rule == ColumnRule.Script ? SqlStatement : SqlWord;
         if (sql.IsMatch(text) || sql.IsMatch(withoutComments))
         {
-            return "sql";
+            return SqlAfterQuote;
         }
         if (rule != ColumnRule.Script && text.Contains("$(", StringComparison.Ordinal))
         {
-            return "shell";
+            return ShellSubstitution;
         }
-        bool isRefused = rule == ColumnRule.Gate && InputGate.RefusalOf("", text) != null;
-        return isRefused ? "refused-text" : null;
+        string? gateRule = rule == ColumnRule.Gate ? InputGate.RuleBrokenBy(text) : null;
+        return gateRule == null ? null : new StoredTextVerdict("refused-text", gateRule);
     }
 
-    private static string? WrongFormatUnless(bool hasTheShape) => hasTheShape ? null : "wrong-format";
+    private static StoredTextVerdict? WrongFormatUnless(bool hasTheShape, string rule) =>
+        hasTheShape ? null : new StoredTextVerdict("wrong-format", rule);
 
     // JSON may spell '<' as \u003C, so its strings are judged as a reader gets them. False: the text is not JSON.
-    private static bool TryJudgeJson(ColumnRule rule, string text, out string? kind)
+    private static bool TryJudgeJson(ColumnRule rule, string text, out StoredTextVerdict? verdict)
     {
-        kind = null;
+        verdict = null;
         ReadOnlySpan<char> start = text.AsSpan().TrimStart();
         if (start.IsEmpty || (start[0] != '{' && start[0] != '[' && start[0] != '"'))
         {
@@ -173,7 +182,7 @@ public static class StoredTextRules
         try
         {
             using JsonDocument document = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 512 });
-            kind = JudgeElement(rule, document.RootElement);
+            verdict = JudgeElement(rule, document.RootElement);
             return true;
         }
         catch (JsonException)
@@ -182,18 +191,18 @@ public static class StoredTextRules
         }
     }
 
-    private static string? JudgeElement(ColumnRule rule, JsonElement element)
+    private static StoredTextVerdict? JudgeElement(ColumnRule rule, JsonElement element)
     {
         switch (element.ValueKind)
         {
             case JsonValueKind.String:
                 return JudgeText(rule, Read(() => element.GetString()!, element.GetRawText));
             case JsonValueKind.Array:
-                return element.EnumerateArray().Select(item => JudgeElement(rule, item)).FirstOrDefault(kind => kind != null);
+                return element.EnumerateArray().Select(item => JudgeElement(rule, item)).FirstOrDefault(verdict => verdict != null);
             case JsonValueKind.Object:
                 return element.EnumerateObject()
                     .Select(property => JudgeText(rule, Read(() => property.Name, property.ToString)) ?? JudgeElement(rule, property.Value))
-                    .FirstOrDefault(kind => kind != null);
+                    .FirstOrDefault(verdict => verdict != null);
             default:
                 return null;
         }

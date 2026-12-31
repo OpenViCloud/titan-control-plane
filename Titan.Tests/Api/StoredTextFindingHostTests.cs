@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.DependencyInjection;
+using Titan.Application.Commands.Admin.StoredText;
+using Titan.Application.Queries.Admin.StoredText;
 using Titan.Infrastructure.Persistence;
 using Titan.Infrastructure.StoredText;
 
@@ -100,6 +102,18 @@ public class StoredTextFindingHostTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, await AcceptAsync(id.ToString(), token: "wrong"));
         Assert.Equal(HttpStatusCode.NotFound, await AcceptAsync(Guid.NewGuid().ToString()));
         Assert.Equal(["titan_stored_text_findings_open 1"], await SeriesAsync("titan_stored_text_findings_open"));
+    }
+
+    [Fact]
+    public async Task TheAdminRoutes_Exist_AskForALogin_AndTheirHandlersResolve()
+    {
+        const string route = "/v1/admin/stored-text-findings";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync(route)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PostAsync($"{route}/{Guid.NewGuid()}/accept", null)).StatusCode);
+
+        await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<ListStoredTextFindingsQueryHandler>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<AcceptStoredTextFindingCommandHandler>());
     }
 
     private static int FreePort()

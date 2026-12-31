@@ -2608,6 +2608,10 @@ namespace Titan.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("row_key");
 
+                    b.Property<string>("Rule")
+                        .HasColumnType("text")
+                        .HasColumnName("rule");
+
                     b.Property<string>("TableName")
                         .IsRequired()
                         .HasColumnType("text")

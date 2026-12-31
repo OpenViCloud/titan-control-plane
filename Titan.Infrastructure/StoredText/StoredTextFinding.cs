@@ -13,6 +13,8 @@ public class StoredTextFinding
     /// The row's primary key, or "sha256:" and its hash when the key is long or is itself text that may not be repeated.
     public string RowKey { get; set; } = "";
     public string Kind { get; set; } = "";
+    /// The rule of StoredTextRules the value breaks; null on a finding older than this column, until the next pass.
+    public string? Rule { get; set; }
     /// Tells a value that changed, which is a finding of its own.
     public string ValueSha256 { get; set; } = "";
     public DateTimeOffset FirstSeenAt { get; set; }
@@ -30,6 +32,7 @@ public class StoredTextFindingConfiguration : IEntityTypeConfiguration<StoredTex
         builder.Property(f => f.ColumnName).HasColumnName("column_name").IsRequired();
         builder.Property(f => f.RowKey).HasColumnName("row_key").IsRequired();
         builder.Property(f => f.Kind).HasColumnName("kind").IsRequired();
+        builder.Property(f => f.Rule).HasColumnName("rule");
         builder.Property(f => f.ValueSha256).HasColumnName("value_sha256").IsRequired();
         builder.Property(f => f.FirstSeenAt).HasColumnName("first_seen_at").IsRequired();
         builder.Property(f => f.AcceptedAt).HasColumnName("accepted_at");
