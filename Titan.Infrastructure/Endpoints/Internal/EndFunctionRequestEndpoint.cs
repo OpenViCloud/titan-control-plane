@@ -7,7 +7,7 @@ namespace Titan.Infrastructure.Endpoints.Internal;
 
 // The function worker reports that a function request's command ended
 // (titan-ops architecture/resource-lifecycle.md#callback-routes): the route names the function and the request, the
-// body says how it ended and the Knative Service the deploy made. 204 also when the function is not waiting on that
+// body says how it ended and the Knative Service the worker names. 204 also when the function is not waiting on that
 // request: the worker has nothing to retry.
 public class EndFunctionRequestEndpoint(EndFunctionRequestCommandHandler handler, IConfiguration config)
     : Endpoint<EndFunctionRequestBody>

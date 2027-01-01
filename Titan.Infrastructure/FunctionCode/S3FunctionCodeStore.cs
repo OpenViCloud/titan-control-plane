@@ -88,6 +88,29 @@ public sealed class S3FunctionCodeStore : IFunctionCodeStore, IDisposable
             }
         }, ct);
 
+    public async Task<IReadOnlyList<FunctionCodeObject>> ListAsync(string prefix, CancellationToken ct)
+    {
+        var found = new List<FunctionCodeObject>();
+        await CallAsync(async () =>
+        {
+            string? token = null;
+            do
+            {
+                ListObjectsV2Response response = await _client.Value.ListObjectsV2Async(
+                    new ListObjectsV2Request { BucketName = _bucket, Prefix = prefix, ContinuationToken = token }, ct);
+                foreach (S3Object o in response.S3Objects ?? [])
+                {
+                    // An object without a date is taken as just written: the cleanup leaves it.
+                    DateTimeOffset lastModified = o.LastModified == null ? DateTimeOffset.MaxValue : new DateTimeOffset(o.LastModified.Value.ToUniversalTime());
+                    found.Add(new FunctionCodeObject(o.Key, lastModified));
+                }
+                token = response.IsTruncated == true ? response.NextContinuationToken : null;
+            }
+            while (!string.IsNullOrEmpty(token));
+        }, ct);
+        return found;
+    }
+
     private static async Task CallAsync(Func<Task> call, CancellationToken ct)
     {
         try

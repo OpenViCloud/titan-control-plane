@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Titan.Application.Abstractions;
 
 namespace Titan.Tests.Fakes;
@@ -11,7 +13,12 @@ public class FakeFunctionImageRegistry : IFunctionImageRegistry
     public HashSet<string> Images { get; } = [];
     public List<string> DeletedImages { get; } = [];
     public bool Fails { get; set; }
-    public string NextDigest { get; set; } = "sha256:" + new string('f', 64);
+    /// The digest a test gives the versions it makes without an upload.
+    public string SeededDigest { get; set; } = "sha256:" + new string('f', 64);
+
+    /// As the real registry does, a push names an image by its content: the same code on the same runtime is one image.
+    public static string DigestOf(string runtimeImage, FunctionCodeLayer layer) =>
+        "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(runtimeImage + layer.Digest)));
 
     public Task EnsureRuntimeCopyAsync(string runtimeName, string runtimeImage, CancellationToken ct)
     {
@@ -24,14 +31,25 @@ public class FakeFunctionImageRegistry : IFunctionImageRegistry
         Guid versionId, FunctionCodeLayer layer, CancellationToken ct)
     {
         ThrowIfFailing();
-        Images.Add(NextDigest);
-        return Task.FromResult(NextDigest);
+        string digest = DigestOf(runtimeImage, layer);
+        Images.Add(digest);
+        Tags[versionId] = digest;
+        return Task.FromResult(digest);
     }
 
     public Task<bool> HasFunctionImageAsync(Guid tenantId, Guid functionId, string digest, CancellationToken ct)
     {
         ThrowIfFailing();
         return Task.FromResult(Images.Contains(digest));
+    }
+
+    /// The digest each version's tag names: a push sets it, and a test for the image of an upload it did not run.
+    public Dictionary<Guid, string> Tags { get; } = [];
+
+    public Task<string?> FindFunctionImageAsync(Guid tenantId, Guid functionId, Guid versionId, CancellationToken ct)
+    {
+        ThrowIfFailing();
+        return Task.FromResult(Tags.GetValueOrDefault(versionId));
     }
 
     public Task DeleteFunctionImageAsync(Guid tenantId, Guid functionId, string digest, CancellationToken ct)

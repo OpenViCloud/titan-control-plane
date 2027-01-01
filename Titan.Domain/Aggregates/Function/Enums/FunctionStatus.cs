@@ -5,8 +5,8 @@ namespace Titan.Domain.Aggregates.Function;
 /// cluster holds at rest.
 public enum FunctionStatus
 {
-    // No version runs: never deployed, or every deploy so far gave up (one that gave up after Knative made the Service
-    // leaves the Service, so ExternalId is set and the reconciler still reads it).
+    // No version runs: never deployed, or every deploy so far gave up (the worker then named the Service, which may be on
+    // the cluster: ExternalId is set for a delete to reach it, and the reconciler does not read it).
     Inactive,
     Deploying,
     // A version runs, and the reconciler last saw its Knative Service.

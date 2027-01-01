@@ -1,5 +1,6 @@
 using Titan.Domain.Aggregates.Function;
 using Titan.Domain.Exceptions;
+using Titan.Domain.Values;
 
 namespace Titan.Tests.Domain;
 
@@ -223,6 +224,68 @@ public class FunctionStateMachineTests
         Assert.Equal(FunctionStatus.Deleting, function.Status);
     }
 
+    // The worker names the Service when a deploy gives up too, so a function that never ran can have one: nothing may
+    // route to it, and the reconciler has nothing to compare it with.
+    [Fact]
+    public void AFunctionNamedByAFailedFirstDeploy_IsNotServed_NorReconciled_UntilAVersionRuns()
+    {
+        Function function = AFunction();
+        FunctionVersion version = function.WithVersion();
+        function.DeployFailed(function.Deploy(version.Id), "fn-made", "revision not ready", null);
+
+        Assert.Null(function.ServedName);
+        Assert.False(function.IsReconcilable);
+        var e = Assert.Throws<BusinessException>(() => function.AddHostname(Guid.NewGuid(), CustomHostname.Parse("api.example.com")));
+        Assert.Equal("INVALID_STATUS", e.Code);
+
+        function.DeploySucceeded(function.Deploy(version.Id), "fn-made");
+
+        Assert.Equal("fn-made", function.ServedName);
+        Assert.True(function.IsReconcilable);
+    }
+
+    [Fact]
+    public void Suspend_OfAFunctionNamedByAFailedFirstDeploy_AsksTheCluster()
+    {
+        Function function = AFunction();
+        function.DeployFailed(function.Deploy(function.WithVersion().Id), "fn-made", "revision not ready", null);
+
+        Assert.NotNull(function.Suspend());
+    }
+
+    [Fact]
+    public void ACodeKey_IsReadBackIntoItsIds_AndNothingElseIs()
+    {
+        var ids = new FunctionCodeKey(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        string key = Function.CodeKeyFor(ids.TenantId, ids.FunctionId, ids.VersionId);
+
+        Assert.Equal(ids, Function.ReadCodeKey(key));
+        string[] others = ["functions/", "functions/readme.txt", key + ".tmp", "backup/" + key, key.Replace("functions/", "other/"),
+            $"functions/{ids.TenantId}/{ids.FunctionId}/{ids.VersionId:N}.zip", $"functions/{ids.TenantId}/{ids.FunctionId}/{ids.VersionId.ToString().ToUpperInvariant()}.zip"];
+        foreach (string other in others)
+        {
+            Assert.Null(Function.ReadCodeKey(other));
+        }
+    }
+
+    [Fact]
+    public void AFunctionHasMovedOnFromCode_OnceTheVersionThatRunsIsNewer_OrItIsDeleted()
+    {
+        DateTimeOffset before = DateTimeOffset.UtcNow.AddDays(-2);
+        DateTimeOffset after = DateTimeOffset.UtcNow.AddMinutes(1);
+        Function function = AFunction();
+        FunctionVersion version = function.WithVersion();
+        Assert.False(function.HasMovedOnFromCodeOf(before));
+
+        function.Running(version);
+        Assert.True(function.HasMovedOnFromCodeOf(before));
+        Assert.False(function.HasMovedOnFromCodeOf(after));
+
+        function.Delete();
+        function.DeleteSucceeded(function.Operation.PendingId!.Value);
+        Assert.True(function.HasMovedOnFromCodeOf(after));
+    }
+
     // ── delete ──
 
     [Fact]
@@ -391,7 +454,7 @@ public class FunctionStateMachineTests
     }
 
     [Fact]
-    public void IsReconcilable_OnceTheServiceIsNamed_UntilDeleted()
+    public void IsReconcilable_OnceAVersionRan_UntilDeleted()
     {
         Function function = AFunction();
         Assert.False(function.IsReconcilable);

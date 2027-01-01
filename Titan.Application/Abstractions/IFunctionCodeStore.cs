@@ -14,4 +14,10 @@ public interface IFunctionCodeStore
 
     /// Removes key; a key already gone is not an error.
     Task DeleteAsync(string key, CancellationToken ct);
+
+    /// Every object whose key starts with prefix, all pages of the listing.
+    Task<IReadOnlyList<FunctionCodeObject>> ListAsync(string prefix, CancellationToken ct);
 }
+
+/// One object of the function bucket, and when it was last written.
+public record FunctionCodeObject(string Key, DateTimeOffset LastModified);

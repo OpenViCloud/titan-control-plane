@@ -34,6 +34,20 @@ public class FakeFunctionCodeStore : IFunctionCodeStore
         return Task.CompletedTask;
     }
 
+    /// What a listing answers: the objects written before the test, by key, with their dates.
+    public Dictionary<string, DateTimeOffset> Stored { get; } = [];
+    public bool ListFails { get; set; }
+
+    public Task<IReadOnlyList<FunctionCodeObject>> ListAsync(string prefix, CancellationToken ct)
+    {
+        if (ListFails)
+        {
+            throw new FunctionArtifactException("The function bucket did not answer.");
+        }
+        return Task.FromResult<IReadOnlyList<FunctionCodeObject>>(
+            Stored.Where(o => o.Key.StartsWith(prefix, StringComparison.Ordinal)).Select(o => new FunctionCodeObject(o.Key, o.Value)).ToList());
+    }
+
     public Task DeleteAsync(string key, CancellationToken ct)
     {
         if (DeleteFailsFor.Contains(key))
@@ -41,6 +55,7 @@ public class FakeFunctionCodeStore : IFunctionCodeStore
             throw new FunctionArtifactException("The function bucket did not answer.");
         }
         Deleted.Add(key);
+        Stored.Remove(key);
         return Task.CompletedTask;
     }
 }

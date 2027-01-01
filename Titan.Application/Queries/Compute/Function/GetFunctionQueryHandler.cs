@@ -13,6 +13,6 @@ public class GetFunctionQueryHandler(IFunctionRepository repo, ICurrentUser curr
     {
         Guid tenantId = currentUser.RequireTenantId();
         var function = await ComputeOwnership.RequireFunctionAsync(repo, tenantId, query.FunctionId, ct);
-        return FunctionQueryResult.From(function, urls.UrlOf(function.ExternalId));
+        return FunctionQueryResult.From(function, urls.UrlOf(function.ServedName));
     }
 }

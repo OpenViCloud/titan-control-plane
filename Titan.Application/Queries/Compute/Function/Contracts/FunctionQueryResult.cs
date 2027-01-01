@@ -4,8 +4,8 @@ using FunctionAggregate = Titan.Domain.Aggregates.Function.Function;
 
 namespace Titan.Application.Queries.Compute.Function.Contracts;
 
-// The read side's own shape (titan-ops architecture/code-structure.md#no-contract-reuse). Url is null until the first
-// deploy names the Knative Service. AuthMode is "key" while the cluster holds a key (KeyVersion is its generation), else
+// The read side's own shape (titan-ops architecture/code-structure.md#no-contract-reuse). Url is null until a
+// version has run. AuthMode is "key" while the cluster holds a key (KeyVersion is its generation), else
 // "public" (titan-ops features/ovc-function/design.md#function-url); the hash is never shown. The failure detail is the
 // operator's, never the tenant's, as a load balancer's.
 public record FunctionQueryResult(

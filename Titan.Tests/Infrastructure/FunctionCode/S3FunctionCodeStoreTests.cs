@@ -192,4 +192,21 @@ public sealed class S3FunctionCodeStoreTests : IDisposable
 
         Assert.Empty(_seen);
     }
+
+    [Fact]
+    public async Task TheListing_IsReadToItsLastPage_WithTheDateOfEachObject()
+    {
+        static string Page(string key, string rest) =>
+            "<ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">" + rest +
+            $"<Contents><Key>{key}</Key><LastModified>2026-12-30T10:00:00.000Z</LastModified><Size>5</Size></Contents></ListBucketResult>";
+        _override = r => r.QueryString["continuation-token"] == "next"
+            ? (200, Page("functions/t/f/b.zip", "<IsTruncated>false</IsTruncated>"))
+            : (200, Page("functions/t/f/a.zip", "<IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken>"));
+        using var store = Open();
+
+        var objects = await store.ListAsync("functions/", CancellationToken.None);
+
+        var written = new DateTimeOffset(2026, 12, 30, 10, 0, 0, TimeSpan.Zero);
+        Assert.Equal([new FunctionCodeObject("functions/t/f/a.zip", written), new FunctionCodeObject("functions/t/f/b.zip", written)], objects);
+    }
 }
