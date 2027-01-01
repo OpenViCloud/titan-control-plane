@@ -11,6 +11,6 @@ public class ListFunctionsQueryHandler(IFunctionRepository repo, ICurrentUser cu
     {
         Guid tenantId = currentUser.RequireTenantId();
         var functions = await repo.ListByTenantAsync(tenantId, ct);
-        return functions.Select(f => FunctionQueryResult.From(f, urls.UrlOf(f.ExternalId))).ToList();
+        return functions.Select(f => FunctionQueryResult.From(f, urls.UrlOf(f.ServedName))).ToList();
     }
 }

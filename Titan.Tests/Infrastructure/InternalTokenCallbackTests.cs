@@ -167,6 +167,52 @@ public class InternalTokenCallbackTests
         Assert.Equal(401, ep.HttpContext.Response.StatusCode);
     }
 
+    private static ListFunctionStatesEndpoint FunctionStatesEndpoint(IFunctionRepository functions, string query, string? token) =>
+        Factory.Create<ListFunctionStatesEndpoint>(
+            ctx =>
+            {
+                ctx.Request.QueryString = new Microsoft.AspNetCore.Http.QueryString(query);
+                SetToken(ctx, token);
+            },
+            new Titan.Application.Queries.Compute.Function.ListFunctionStatesQueryHandler(functions), ConfigWithToken());
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("wrong")]
+    public async Task ListFunctionStates_WithoutTheToken_Returns401(string? token)
+    {
+        var ep = FunctionStatesEndpoint(StrictFunctions(), $"?clusterId=fn-dev&ids={Guid.NewGuid()}", token);
+
+        await ep.HandleAsync(CancellationToken.None);
+
+        Assert.Equal(401, ep.HttpContext.Response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("?clusterId=fn-dev")]
+    [InlineData("?clusterId=fn-dev&ids=")]
+    [InlineData("?clusterId=fn-dev&ids=not-an-id")]
+    [InlineData("?ids=5f0e6b2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b")]
+    public async Task ListFunctionStates_WithoutAClusterOrReadableIds_Returns400(string query)
+    {
+        var ep = FunctionStatesEndpoint(StrictFunctions(), query, Secret);
+
+        await ep.HandleAsync(CancellationToken.None);
+
+        Assert.Equal(400, ep.HttpContext.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ListFunctionStates_OfMoreThanAHundredIds_Returns400()
+    {
+        string ids = string.Join(',', Enumerable.Range(0, ListFunctionStatesEndpoint.MaxIds + 1).Select(_ => Guid.NewGuid()));
+        var ep = FunctionStatesEndpoint(StrictFunctions(), $"?clusterId=fn-dev&ids={ids}", Secret);
+
+        await ep.HandleAsync(CancellationToken.None);
+
+        Assert.Equal(400, ep.HttpContext.Response.StatusCode);
+    }
+
     private static IFunctionRuntimeRepository StrictRuntimes() => new Mock<IFunctionRuntimeRepository>(MockBehavior.Strict).Object;
 
     private static readonly FunctionClusterOptions OneFunctionCluster =

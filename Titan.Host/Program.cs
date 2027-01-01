@@ -331,6 +331,7 @@ builder.Services.AddScoped<FunctionQry.GetFunctionQueryHandler>();
 builder.Services.AddScoped<FunctionQry.ListFunctionVersionsQueryHandler>();
 builder.Services.AddScoped<FunctionQry.ListFunctionHostnamesQueryHandler>();
 builder.Services.AddScoped<FunctionQry.ListReconcilableFunctionsQueryHandler>();
+builder.Services.AddScoped<FunctionQry.ListFunctionStatesQueryHandler>();
 builder.Services.AddScoped<FunctionQry.GetFunctionSecretValuesQueryHandler>();
 builder.Services.AddScoped<FunctionSecretCmd.CreateFunctionSecretCommandHandler>();
 builder.Services.AddScoped<FunctionSecretCmd.AddFunctionSecretVersionCommandHandler>();

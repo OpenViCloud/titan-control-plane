@@ -74,6 +74,30 @@ public class InternalCallbackHostTests(InternalCallbackHostTests.CallbackHostFac
         Assert.NotEqual("", await response.Content.ReadAsStringAsync());
     }
 
+    // What the function worker's sweep asks, as it asks it: a deleted function by its status, one Titan does not know by
+    // its absence, and a full list of ids in one URL.
+    [Fact]
+    public async Task TheStatesOfFunctions_AnswerADeletedOne_AndLeaveOutTheUnknown()
+    {
+        Function gone = TestFunctions.AFunction(TestTenant.WithRoomToSpare().Id);
+        gone.Delete();
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            TitanDbContext db = scope.ServiceProvider.GetRequiredService<TitanDbContext>();
+            db.Functions.Add(gone);
+            await db.SaveChangesAsync();
+        }
+        IEnumerable<Guid> ids = Enumerable.Range(0, 99).Select(_ => Guid.NewGuid()).Append(gone.Id);
+        var request = new HttpRequestMessage(HttpMethod.Get,
+            $"/internal/reconcile/functions/states?clusterId={gone.ClusterId}&ids={string.Join(',', ids)}");
+        request.Headers.Add("X-Internal-Token", InternalToken);
+
+        HttpResponseMessage response = await factory.CreateClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal($$"""[{"id":"{{gone.Id}}","status":"Deleted"}]""", await response.Content.ReadAsStringAsync());
+    }
+
     private async Task<Vm> ReloadAsync(Guid vmId)
     {
         using IServiceScope scope = factory.Services.CreateScope();

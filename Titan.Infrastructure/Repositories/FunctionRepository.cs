@@ -45,7 +45,7 @@ public class FunctionRepository(TitanDbContext db) : IFunctionRepository
     // Function.IsReconcilable; with the versions, for Function.DesiredOnTheCluster.
     public async Task<List<Function>> ListReconcilableInClusterAsync(string clusterId, CancellationToken ct = default) =>
         await WithVersions()
-            .Where(f => f.ClusterId == clusterId && f.ExternalId != null && f.Status != FunctionStatus.Deleted)
+            .Where(f => f.ClusterId == clusterId && f.ExternalId != null && f.RunningVersionId != null && f.Status != FunctionStatus.Deleted)
             .AsNoTracking()
             .ToListAsync(ct);
 
@@ -55,6 +55,16 @@ public class FunctionRepository(TitanDbContext db) : IFunctionRepository
             .Where(f => f.Versions.Any(v => f.Status == FunctionStatus.Deleted || v.DiscardedAt != null))
             .AsNoTracking()
             .ToListAsync(ct);
+
+    public async Task<Dictionary<Guid, FunctionStatus>> ReadStatusesInClusterAsync(
+        string clusterId, IReadOnlyCollection<Guid> functionIds, CancellationToken ct = default) =>
+        await db.Functions
+            .Where(f => f.ClusterId == clusterId && functionIds.Contains(f.Id))
+            .Select(f => new { f.Id, f.Status })
+            .ToDictionaryAsync(f => f.Id, f => f.Status, ct);
+
+    public async Task<HashSet<Guid>> FindVersionsWithARowAsync(IReadOnlyCollection<Guid> versionIds, CancellationToken ct = default) =>
+        (await db.Set<FunctionVersion>().Where(v => versionIds.Contains(v.Id)).Select(v => v.Id).ToListAsync(ct)).ToHashSet();
 
     // !FunctionHostname.IsDeleted, over every tenant.
     public async Task<bool> HostnameIsHeldAsync(CustomHostname hostname, CancellationToken ct = default) =>

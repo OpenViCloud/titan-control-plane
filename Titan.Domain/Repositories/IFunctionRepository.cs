@@ -18,11 +18,16 @@ public interface IFunctionRepository
     Task<List<Function>> LockByTenantAsync(Guid tenantId, CancellationToken ct = default);
     /// Function.MaxPerTenant: every function not Deleted (Function.OccupiesQuota).
     Task<int> CountActiveByTenantAsync(Guid tenantId, CancellationToken ct = default);
-    /// The reconciler's set in one function cluster: a Service name, not Deleted (Function.IsReconcilable).
+    /// The reconciler's set in one function cluster: a version has run, not Deleted (Function.IsReconcilable).
     Task<List<Function>> ListReconcilableInClusterAsync(string clusterId, CancellationToken ct = default);
     /// Functions holding a version whose code the cleanup job removes (Function.VersionsToClean): a discarded version, or
     /// any version of a Deleted function. Untracked.
     Task<List<Function>> ListWithCodeToCleanAsync(CancellationToken ct = default);
+    /// The status of each of these functions that exists in this cluster, Deleted ones too: an id left out is one Titan
+    /// does not know there.
+    Task<Dictionary<Guid, FunctionStatus>> ReadStatusesInClusterAsync(string clusterId, IReadOnlyCollection<Guid> functionIds, CancellationToken ct = default);
+    /// Which of these versions have a row.
+    Task<HashSet<Guid>> FindVersionsWithARowAsync(IReadOnlyCollection<Guid> versionIds, CancellationToken ct = default);
     /// Whether a hostname not Deleted of any function, of any tenant, has this name (!FunctionHostname.IsDeleted).
     Task<bool> HostnameIsHeldAsync(CustomHostname hostname, CancellationToken ct = default);
     /// Functions holding a hostname the expiry job deletes (FunctionHostname.IsExpiredAt). Untracked.

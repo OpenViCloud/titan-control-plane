@@ -44,6 +44,13 @@ public class FakeFunctionRepository(params Function[] seed) : IFunctionRepositor
     public Task<List<Function>> ListWithCodeToCleanAsync(CancellationToken ct = default) =>
         Task.FromResult(Rows.Where(f => f.VersionsToClean.Any()).ToList());
 
+    public Task<Dictionary<Guid, FunctionStatus>> ReadStatusesInClusterAsync(
+        string clusterId, IReadOnlyCollection<Guid> functionIds, CancellationToken ct = default) =>
+        Task.FromResult(Rows.Where(f => f.ClusterId == clusterId && functionIds.Contains(f.Id)).ToDictionary(f => f.Id, f => f.Status));
+
+    public Task<HashSet<Guid>> FindVersionsWithARowAsync(IReadOnlyCollection<Guid> versionIds, CancellationToken ct = default) =>
+        Task.FromResult(Rows.SelectMany(f => f.Versions).Select(v => v.Id).Where(versionIds.Contains).ToHashSet());
+
     public Task<bool> HostnameIsHeldAsync(CustomHostname hostname, CancellationToken ct = default) =>
         Task.FromResult(Rows.Any(f => f.Hostnames.Any(h => !h.IsDeleted && h.Hostname == hostname)));
 

@@ -84,8 +84,29 @@ public class FunctionRepositoryStateTests
 
         // The shapes say something: each query leaves some out.
         Assert.Equal(["deleted", "deleted-at-once", "discarding"], NamesOf(await repo.ListWithCodeToCleanAsync()));
-        Assert.Equal(["active", "deleting", "failed-but-named", "not-found"], NamesOf(await repo.ListReconcilableInClusterAsync(Cluster)));
+        Assert.Equal(["active", "deleting", "not-found"], NamesOf(await repo.ListReconcilableInClusterAsync(Cluster)));
         Assert.Equal(8, await repo.CountActiveByTenantAsync(Tenant));
+    }
+
+    [Fact]
+    public async Task TheStatusesOfAskedFunctions_AreThoseOfTheCluster_AndTheVersionsWithARow_AreThoseThatExist()
+    {
+        Dictionary<string, Function> shapes = EveryShape();
+        await using TitanDbContext db = NewDb();
+        db.Functions.AddRange(shapes.Values);
+        await db.SaveChangesAsync();
+        var repo = new FunctionRepository(db);
+        Guid unknown = Guid.NewGuid();
+
+        var statuses = await repo.ReadStatusesInClusterAsync(Cluster,
+            [shapes["active"].Id, shapes["deleted"].Id, shapes["other-cluster"].Id, unknown]);
+        Guid kept = shapes["active"].Versions.First().Id;
+        Guid ofADeleted = shapes["deleted"].Versions.First().Id;
+
+        Assert.Equal(2, statuses.Count);
+        Assert.Equal(FunctionStatus.Active, statuses[shapes["active"].Id]);
+        Assert.Equal(FunctionStatus.Deleted, statuses[shapes["deleted"].Id]);
+        Assert.Equal(new[] { kept, ofADeleted }.Order(), (await repo.FindVersionsWithARowAsync([kept, ofADeleted, unknown])).Order());
     }
 
     // The reconciler compares the cluster with what a function at rest should hold there: its running version, that

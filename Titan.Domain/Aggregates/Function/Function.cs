@@ -65,7 +65,8 @@ public partial class Function : IAggregateRoot
     /// A function cluster of FunctionClusters, never an Incus cluster.
     public string ClusterId { get; private set; } = default!;
     public string Name { get; private set; } = default!;
-    /// The Knative Service, "fn<26>", the worker names on the first deploy that reaches the cluster.
+    /// The Knative Service, "fn<26>", the worker names when the first deploy ends, Done or Failed: a deploy that gave up
+    /// may have left its Secret or its Service, and a delete must reach them.
     public string? ExternalId { get; private set; }
     /// The one status the API shows. Only an operation, a report ending it, or an observation at rest writes it, each
     /// through the moves of Function.Deployment.cs, Function.Deletion.cs and Function.Observation.cs.
@@ -126,8 +127,22 @@ public partial class Function : IAggregateRoot
         }
     }
 
-    /// The reconciler's set: something may be on the cluster, and the function is not gone.
-    public bool IsReconcilable => ExternalId != null && Status != FunctionStatus.Deleted;
+    /// The Service name while a version has run on it, for the URL and the custom hostnames: a first deploy that gave up
+    /// names a Service too, for the delete and the suspension to reach, and nothing may route to that one.
+    public string? ServedName
+    {
+        get
+        {
+            if (RunningVersionId == null)
+            {
+                return null;
+            }
+            return ExternalId;
+        }
+    }
+
+    /// The reconciler's set: a version has run, so there is a Service to compare, and the function is not gone.
+    public bool IsReconcilable => ServedName != null && Status != FunctionStatus.Deleted;
 
     /// The versions whose zip and image the cleanup job removes: the discarded ones, or every one of a deleted function
     /// (titan-ops features/ovc-function/design.md#code-storage). An image goes only when no kept version is on its digest
@@ -186,7 +201,30 @@ public partial class Function : IAggregateRoot
     /// The zip's key in the function bucket (titan-ops features/ovc-function/design.md#code-storage). Known before the
     /// version exists: the upload writes the zip first.
     public static string CodeKeyFor(Guid tenantId, Guid functionId, Guid versionId) =>
-        $"functions/{tenantId}/{functionId}/{versionId}.zip";
+        $"{CodeKeyPrefix}{tenantId}/{functionId}/{versionId}.zip";
+
+    /// What every key of CodeKeyFor starts with.
+    public const string CodeKeyPrefix = "functions/";
+
+    /// The ids a key of CodeKeyFor is made of; null for a key it did not make.
+    public static FunctionCodeKey? ReadCodeKey(string key)
+    {
+        string[] parts = key.Split('/');
+        // CodeKeyFor writes ids in lower case: another casing is another object of the bucket.
+        bool hasItsShape = parts.Length == 4 && key.StartsWith(CodeKeyPrefix, StringComparison.Ordinal)
+            && key.EndsWith(".zip", StringComparison.Ordinal) && key == key.ToLowerInvariant();
+        if (!hasItsShape)
+        {
+            return null;
+        }
+        if (!Guid.TryParseExact(parts[1], "D", out Guid tenantId)
+            || !Guid.TryParseExact(parts[2], "D", out Guid functionId)
+            || !Guid.TryParseExact(parts[3][..^".zip".Length], "D", out Guid versionId))
+        {
+            return null;
+        }
+        return new FunctionCodeKey(tenantId, functionId, versionId);
+    }
 
     /// The report names the operation the function waits on, which its status says.
     private bool IsWaitingOn(Guid operationId, FunctionStatus waiting) =>
@@ -213,8 +251,8 @@ public partial class Function : IAggregateRoot
         return null;
     }
 
-    /// The Knative Service the worker names, once, whatever the outcome: a deploy that gave up after the Service was
-    /// made leaves one that a delete must still reach.
+    /// The Knative Service the worker names, once, whatever the outcome: a deploy that gave up may have left
+    /// its Secret or its Service, and a delete must still reach them.
     private void RecordTheService(string? externalId)
     {
         if (ExternalId == null && !string.IsNullOrEmpty(externalId))

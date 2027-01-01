@@ -16,8 +16,8 @@ public partial class Function
     /// name it cannot point at Titan.
     public static readonly TimeSpan HostnamesExpireUnactivatedAfter = TimeSpan.FromDays(7);
 
-    /// Intent: a new hostname routing to this function, with the id the handler chose. The function must have its
-    /// Knative Service named (a first deploy reached the cluster), which the mapping points at, and not be deleted or
+    /// Intent: a new hostname routing to this function, with the id the handler chose. A version must have run on the
+    /// function's Knative Service (ServedName), which the mapping points at, and the function not be deleted or
     /// being deleted. The ticket carries the Service's name. Uniqueness over Titan and the tenant's count are the handler's.
     public OperationTicket AddHostname(Guid hostnameId, CustomHostname hostname)
     {
@@ -25,13 +25,13 @@ public partial class Function
         {
             throw new BusinessException("INVALID_STATUS", "A hostname cannot be added to a function that is deleted or being deleted.");
         }
-        if (ExternalId is null)
+        if (ServedName is null)
         {
-            throw new BusinessException("INVALID_STATUS", "Deploy the function once before adding a hostname to it.");
+            throw new BusinessException("INVALID_STATUS", "A version of the function must have been deployed successfully before a hostname is added to it.");
         }
         FunctionHostname added = FunctionHostname.Create(hostnameId, Id, TenantId, hostname);
         _hostnames.Add(added);
-        return OperationTicket.Of(added.PendingAdd(), ExternalId);
+        return OperationTicket.Of(added.PendingAdd(), ServedName);
     }
 
     /// A hostname this function does not have answers like a missing one, the same 404 the handler gives a hostname of

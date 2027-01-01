@@ -18,7 +18,7 @@ namespace Titan.Application.Commands.Compute.Function;
 // function bucket, and pushed as a function image before the version row exists, so a version always names code that
 // is there. The function's row is locked only for the last step: the bucket and the registry are slow, and a lock held
 // across them would hold back every report and observation of the function. A failure after the bucket write leaves
-// objects no row names (a risk accepted, titan-ops features/ovc-function/design.md#debts).
+// objects no row names, which the cleanup job removes later (CleanFunctionCodeCommandHandler).
 // The code is a zip the customer sends, or the zip of a kept version of the same function (FromVersionId, titan-ops
 // features/ovc-function/design.md#function-versions): read back from the bucket and taken through the same steps, so the
 // new version has its own zip and its own row of the cleanup job, whatever becomes of the source. Its image is the

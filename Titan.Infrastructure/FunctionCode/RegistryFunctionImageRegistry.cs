@@ -161,6 +161,18 @@ public sealed partial class RegistryFunctionImageRegistry : IFunctionImageRegist
             "code registry", ct);
     }
 
+    public async Task<string?> FindFunctionImageAsync(Guid tenantId, Guid functionId, Guid versionId, CancellationToken ct)
+    {
+        HttpClient registry = _clients.CreateClient(CodeRegistryClient);
+        Uri tag = Code($"/v2/{FunctionRepo(tenantId, functionId)}/manifests/{versionId:D}");
+        if (!await ExistsAsync(registry, tag, ManifestAccept, "code registry", ct))
+        {
+            return null;
+        }
+        // The digest is of the manifest's bytes, so it is computed here and not taken from a header.
+        return Sha256(await GetBytesAsync(registry, tag, ManifestAccept, ct));
+    }
+
     public async Task DeleteFunctionImageAsync(Guid tenantId, Guid functionId, string digest, CancellationToken ct)
     {
         RequireDigest(digest);

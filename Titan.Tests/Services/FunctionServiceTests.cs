@@ -69,7 +69,7 @@ public class FunctionServiceTests : IDisposable
     {
         runtime ??= _python;
         FunctionVersion version = function.AddVersion(TestFunctions.Spec(function, runtimeId: runtime.Id, runtimeName: runtime.Name,
-            runtimeImage: runtime.Image, digest: _registry.NextDigest, secretRefs: secretRefs));
+            runtimeImage: runtime.Image, digest: _registry.SeededDigest, secretRefs: secretRefs));
         _registry.Images.Add(version.ImageDigest);
         return version;
     }
@@ -78,7 +78,7 @@ public class FunctionServiceTests : IDisposable
     private FunctionVersion VersionKeeping(Function function, int minInstances, int maxInstances = Function.DefaultMaxInstances)
     {
         FunctionVersion version = function.AddVersion(TestFunctions.Spec(function, runtimeId: _python.Id, runtimeName: _python.Name,
-            runtimeImage: _python.Image, digest: _registry.NextDigest, minInstances: minInstances, maxInstances: maxInstances));
+            runtimeImage: _python.Image, digest: _registry.SeededDigest, minInstances: minInstances, maxInstances: maxInstances));
         _registry.Images.Add(version.ImageDigest);
         return version;
     }
@@ -115,7 +115,7 @@ public class FunctionServiceTests : IDisposable
     {
         zip ??= [1, 2, 3, 4, 5];
         FunctionVersion version = function.AddVersion(TestFunctions.Spec(function, runtimeId: _python.Id, runtimeName: _python.Name,
-            runtimeImage: _python.Image, digest: _registry.NextDigest, memoryMiB: memoryMiB, env: env, schedule: schedule,
+            runtimeImage: _python.Image, digest: _registry.SeededDigest, memoryMiB: memoryMiB, env: env, schedule: schedule,
             codeSha256: "sha256:" + Convert.ToHexStringLower(SHA256.HashData(zip))));
         _registry.Images.Add(version.ImageDigest);
         _store.Zips[version.CodeKey] = zip;
@@ -140,7 +140,7 @@ public class FunctionServiceTests : IDisposable
 
     private EndFunctionRequestCommandHandler End() => new(_repo, _commands.Object);
 
-    private CleanFunctionCodeCommandHandler Cleanup() => new(_repo, _store, _registry, NullLogger<CleanFunctionCodeCommandHandler>.Instance);
+    private CleanFunctionCodeCommandHandler Cleanup() => new(_repo, _store, _registry, _clock, NullLogger<CleanFunctionCodeCommandHandler>.Instance);
 
     private UploadFunctionVersionCommand UploadOf(Function function, string runtime = "python3.15", string? handler = "main.handler") =>
         new(function.Id, runtime, handler, 256, 30, "/tmp/upload/code.zip", "/tmp/upload",
@@ -249,8 +249,8 @@ public class FunctionServiceTests : IDisposable
         Assert.Equal(result.VersionId, version.Id);
         Assert.Equal([$"functions/{_tenantId}/{function.Id}/{version.Id}.zip"], _store.Put);
         Assert.Equal(["python3.15"], _registry.RuntimeCopies);
-        Assert.Equal(_registry.NextDigest, version.ImageDigest);
-        Assert.Equal($"{FakeFunctionImageRegistry.PullHost}/fn/{_tenantId}/{function.Id}@{_registry.NextDigest}", version.Image);
+        Assert.Contains(version.ImageDigest, _registry.Images);
+        Assert.Equal($"{FakeFunctionImageRegistry.PullHost}/fn/{_tenantId}/{function.Id}@{version.ImageDigest}", version.Image);
         Assert.Equal(_python.Id, version.RuntimeId);
         Assert.Equal(_python.Image, version.RuntimeImage);
         Assert.Equal("main.handler", version.Handler);
@@ -565,7 +565,7 @@ public class FunctionServiceTests : IDisposable
         FunctionRuntime go = (await _runtimes.ListAllAsync(default)).Single(r => r.Name == "go");
         byte[] zip = [4, 4, 4];
         FunctionVersion source = function.AddVersion(TestFunctions.Spec(function, runtimeId: go.Id, runtimeName: go.Name, runtimeImage: go.Image,
-            handler: null, digest: _registry.NextDigest, codeSha256: "sha256:" + Convert.ToHexStringLower(SHA256.HashData(zip))));
+            handler: null, digest: _registry.SeededDigest, codeSha256: "sha256:" + Convert.ToHexStringLower(SHA256.HashData(zip))));
         _store.Zips[source.CodeKey] = zip;
 
         await Upload().HandleAsync(FromOf(function, source));
@@ -732,19 +732,21 @@ public class FunctionServiceTests : IDisposable
     {
         Function function = Seed();
         FunctionVersion source = VersionWithZip(function);
-        // The fake registry answers one digest for every push, as the real one does for one code on one runtime.
+        Guid firstId = (await Upload().HandleAsync(FromOf(function, source))).VersionId;
         Guid madeId = (await Upload().HandleAsync(FromOf(function, source))).VersionId;
+        FunctionVersion first = function.Versions.Single(v => v.Id == firstId);
+        FunctionVersion made = function.Versions.Single(v => v.Id == madeId);
         for (int i = 0; i < 4; i++)
         {
             VersionOn(function);
         }
         Assert.True(source.IsDiscarded);
-        FunctionVersion made = function.Versions.Single(v => v.Id == madeId);
-        Assert.Equal(source.ImageDigest, made.ImageDigest);
+        Assert.True(first.IsDiscarded);
+        Assert.Equal(first.ImageDigest, made.ImageDigest);
 
         await Cleanup().HandleAsync(new CleanFunctionCodeCommand());
 
-        Assert.Equal([source.CodeKey], _store.Deleted);
+        Assert.Equal([source.CodeKey, first.CodeKey], _store.Deleted);
         Assert.Empty(_registry.DeletedImages);
         Assert.Contains(made.ImageDigest, _registry.Images);
         Assert.False(made.IsDiscarded);
@@ -761,7 +763,7 @@ public class FunctionServiceTests : IDisposable
         var versions = new List<FunctionVersion>();
         foreach (int d in spec)
         {
-            _registry.NextDigest = digests[d];
+            _registry.SeededDigest = digests[d];
             versions.Add(VersionOn(function));
         }
         Assert.True(versions[0].IsDiscarded);
@@ -1422,10 +1424,10 @@ public class FunctionServiceTests : IDisposable
         Function live = Seed();
         List<FunctionVersion> versions = Enumerable.Range(0, 6).Select(i =>
         {
-            _registry.NextDigest = "sha256:" + new string((char)('a' + i), 64);
+            _registry.SeededDigest = "sha256:" + new string((char)('a' + i), 64);
             return VersionOn(live);
         }).ToList();
-        _registry.NextDigest = "sha256:" + new string('9', 64);
+        _registry.SeededDigest = "sha256:" + new string('9', 64);
         Function gone = Seed(TestFunctions.AFunction(_tenantId, name: "gone"));
         FunctionVersion goneVersion = VersionOn(gone);
         gone.Delete();
@@ -1460,5 +1462,146 @@ public class FunctionServiceTests : IDisposable
         _store.DeleteFailsFor.Clear();
         await Cleanup().HandleAsync(new CleanFunctionCodeCommand());
         Assert.Empty(first.Versions);
+    }
+
+    // ── cleanup of failed uploads ──
+
+    private static readonly DateTimeOffset TwoDaysAgo = Today.AddDays(-2);
+    private static readonly string OrphanDigest = "sha256:" + new string('7', 64);
+
+    // The zip, and the image, of an upload that failed before its row.
+    private (Guid VersionId, string Key) FailedUpload(Function function, DateTimeOffset writtenAt, string? digest = null)
+    {
+        Guid versionId = Guid.NewGuid();
+        string key = Function.CodeKeyFor(function.TenantId, function.Id, versionId);
+        _store.Stored[key] = writtenAt;
+        if (digest != null)
+        {
+            _registry.Tags[versionId] = digest;
+            _registry.Images.Add(digest);
+        }
+        return (versionId, key);
+    }
+
+    [Fact]
+    public async Task Cleanup_RemovesTheZipAndImage_OfAnUploadThatLeftNoRow()
+    {
+        Function function = Seed();
+        function.Running(VersionOn(function));
+        string withImage = FailedUpload(function, TwoDaysAgo, OrphanDigest).Key;
+        string zipOnly = FailedUpload(function, TwoDaysAgo).Key;
+
+        await Cleanup().HandleAsync(new CleanFunctionCodeCommand());
+
+        Assert.Equal(new[] { withImage, zipOnly }.Order(), _store.Deleted.Order());
+        Assert.Equal([OrphanDigest], _registry.DeletedImages);
+    }
+
+    [Fact]
+    public async Task Cleanup_LeavesTheZip_OfAVersionWithARow_OfAnUploadStillYoung_AndOfAKeyItDidNotMake()
+    {
+        Function function = Seed();
+        FunctionVersion version = VersionOn(function);
+        _store.Stored[version.CodeKey] = TwoDaysAgo;
+        FailedUpload(function, Today.AddHours(-23), OrphanDigest);
+        _store.Stored["functions/readme.txt"] = TwoDaysAgo;
+
+        await Cleanup().HandleAsync(new CleanFunctionCodeCommand());
+
+        Assert.Empty(_store.Deleted);
+        Assert.Empty(_registry.DeletedImages);
+    }
+
+    [Fact]
+    public async Task Cleanup_OfAFailedUpload_KeepsAnImageAVersionWithARowIsOn()
+    {
+        Function function = Seed();
+        FunctionVersion version = VersionOn(function);
+        function.Running(version);
+        string key = FailedUpload(function, TwoDaysAgo, version.ImageDigest).Key;
+
+        await Cleanup().HandleAsync(new CleanFunctionCodeCommand());
+
+        Assert.Equal([key], _store.Deleted);
+        Assert.Empty(_registry.DeletedImages);
+    }
+
+    [Fact]
+    public async Task Cleanup_LeavesTheZip_OfAFunctionTitanDoesNotKnow()
+    {
+        FailedUpload(TestFunctions.AFunction(_tenantId), TwoDaysAgo, OrphanDigest);
+        // A function it knows, under a tenant that is not the function's.
+        _store.Stored[Function.CodeKeyFor(Guid.NewGuid(), Seed().Id, Guid.NewGuid())] = TwoDaysAgo;
+
+        await Cleanup().HandleAsync(new CleanFunctionCodeCommand());
+
+        Assert.Empty(_store.Deleted);
+        Assert.Empty(_registry.DeletedImages);
+    }
+
+    // The cluster may still run that code: its row may be lost with an older database, and a version only uploaded since
+    // does not serve yet.
+    [Fact]
+    public async Task Cleanup_LeavesTheZip_UntilANewerVersionRuns()
+    {
+        Function function = Seed();
+        string key = FailedUpload(function, TwoDaysAgo, OrphanDigest).Key;
+        FunctionVersion later = VersionOn(function);
+
+        await Cleanup().HandleAsync(new CleanFunctionCodeCommand());
+        Assert.Empty(_store.Deleted);
+        Assert.Empty(_registry.DeletedImages);
+
+        function.Running(later);
+        await Cleanup().HandleAsync(new CleanFunctionCodeCommand());
+        Assert.Equal([key], _store.Deleted);
+    }
+
+    [Fact]
+    public async Task Cleanup_OfAFailedUpload_KeepsTheZip_WhileTheRegistryDoesNotAnswer()
+    {
+        Function function = Seed();
+        function.Running(VersionOn(function));
+        string key = FailedUpload(function, TwoDaysAgo, OrphanDigest).Key;
+        _registry.Fails = true;
+
+        await Cleanup().HandleAsync(new CleanFunctionCodeCommand());
+        Assert.Empty(_store.Deleted);
+
+        _registry.Fails = false;
+        await Cleanup().HandleAsync(new CleanFunctionCodeCommand());
+        Assert.Equal([key], _store.Deleted);
+    }
+
+    [Fact]
+    public async Task Cleanup_WithABucketThatDoesNotList_StillRemovesTheVersionsWithRows()
+    {
+        Function gone = Seed();
+        FunctionVersion version = VersionOn(gone);
+        gone.Delete();
+        _store.ListFails = true;
+
+        await Cleanup().HandleAsync(new CleanFunctionCodeCommand());
+
+        Assert.Equal([version.CodeKey], _store.Deleted);
+        Assert.Empty(gone.Versions);
+    }
+
+    // ── what the worker's sweep asks ──
+
+    [Fact]
+    public async Task FunctionStates_NameADeletedFunction_AndLeaveOutOneTitanDoesNotKnowInTheCluster()
+    {
+        Function live = Seed();
+        Function gone = Seed();
+        gone.Delete();
+        Function elsewhere = Seed(TestFunctions.AFunction(_tenantId, clusterId: "fn-other"));
+        var ids = new[] { live.Id, gone.Id, elsewhere.Id, Guid.NewGuid() };
+
+        var states = await new ListFunctionStatesQueryHandler(_repo).HandleAsync(new ListFunctionStatesQuery(FnDev, ids));
+
+        Assert.Equal(
+            new[] { new FunctionStateQueryResult(live.Id, "Inactive"), new FunctionStateQueryResult(gone.Id, "Deleted") }.OrderBy(s => s.Id),
+            states.OrderBy(s => s.Id));
     }
 }

@@ -280,6 +280,17 @@ public sealed class RegistryFunctionImageRegistryTests : IDisposable
     }
 
     [Fact]
+    public async Task TheImageOfAnUpload_IsFoundByItsVersion_AndAVersionThatPushedNoneHasNone()
+    {
+        string image = PublishRuntime();
+        await _registry.EnsureRuntimeCopyAsync(Runtime, image, CancellationToken.None);
+        string digest = await _registry.PushFunctionImageAsync(Runtime, image, TenantId, FunctionId, VersionId, CodeLayer(), CancellationToken.None);
+
+        Assert.Equal(digest, await _registry.FindFunctionImageAsync(TenantId, FunctionId, VersionId, CancellationToken.None));
+        Assert.Null(await _registry.FindFunctionImageAsync(TenantId, FunctionId, Guid.NewGuid(), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task ARegistryWithDeleteDisabled_FailsTheDelete()
     {
         _fake.DeleteDisabled = true;

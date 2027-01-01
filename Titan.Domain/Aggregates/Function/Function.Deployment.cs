@@ -76,8 +76,8 @@ public partial class Function
     }
 
     /// The deploy command gave up: the function rests where it was (Inactive while no version ever ran, else as the
-    /// cluster was last seen holding the version that still runs), with the reason. A Service name the report brings is
-    /// kept, so a later delete reaches it. A key change the deploy carried is dropped. Ignored, returning false, when it
+    /// cluster was last seen holding the version that still runs), with the reason. The Service name the report brings is
+    /// kept, so a later delete reaches what the deploy left. A key change the deploy carried is dropped. Ignored, returning false, when it
     /// names another operation than the waiting deploy.
     public bool DeployFailed(Guid operationId, string? externalId, string? reason, string? detail)
     {

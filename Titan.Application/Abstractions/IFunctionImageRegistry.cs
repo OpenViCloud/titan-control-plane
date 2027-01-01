@@ -16,6 +16,9 @@ public interface IFunctionImageRegistry
 
     Task<bool> HasFunctionImageAsync(Guid tenantId, Guid functionId, string digest, CancellationToken ct);
 
+    /// The digest of the image an upload of versionId pushed, or null when it pushed none.
+    Task<string?> FindFunctionImageAsync(Guid tenantId, Guid functionId, Guid versionId, CancellationToken ct);
+
     /// Deletes the manifest; one already gone is not an error. The registry names an image by its content, so this takes it
     /// from every version of the function on that digest: the caller asks Function.HasKeptVersionOnImageOf first.
     Task DeleteFunctionImageAsync(Guid tenantId, Guid functionId, string digest, CancellationToken ct);
